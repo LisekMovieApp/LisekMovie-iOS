@@ -1,0 +1,170 @@
+import SwiftUI
+
+/// The account's film and series libraries.
+struct LibrariesView: View {
+    @EnvironmentObject private var app: AppModel
+    @State private var libraries: [Library]?
+    @State private var failed = false
+
+    var body: some View {
+        Group {
+            if let libraries {
+                if libraries.isEmpty {
+                    StateView(kind: .empty)
+                } else {
+                    List(libraries) { library in
+                        NavigationLink(value: Route.library(library)) {
+                            HStack(spacing: 14) {
+                                Image(systemName: library.libraryType == "tv_shows" ? "tv" : "film")
+                                    .foregroundColor(Theme.gold)
+                                    .frame(width: 28)
+                                Text(library.name ?? "").foregroundColor(Theme.textPrimary)
+                            }
+                            .padding(.vertical, 6)
+                        }
+                        .listRowBackground(Theme.surface)
+                    }
+                    .scrollContentBackground(.hidden)
+                }
+            } else if failed {
+                StateView(kind: .failed) { Task { await load() } }
+            } else {
+                StateView(kind: .loading)
+            }
+        }
+        .screen()
+        .navigationTitle(L.t("nav_libraries"))
+        .task { if libraries == nil { await load() } }
+        .refreshable { await load() }
+    }
+
+    private func load() async {
+        failed = false
+        do {
+            libraries = try await app.api.libraries().filter(\.isVideo)
+        } catch {
+            if libraries == nil { failed = true }
+        }
+    }
+}
+
+/// Poster grid of one library, page by page, with sort and a title filter.
+struct LibraryView: View {
+    @EnvironmentObject private var app: AppModel
+    let library: Library
+
+    @State private var items: [MediaItem] = []
+    @State private var page = 0
+    @State private var hasMore = true
+    @State private var loading = false
+    @State private var failed = false
+    @State private var sort: LibrarySort = .titleAsc
+    @State private var query = ""
+    @State private var generation = 0
+
+    private let pageSize = 60
+    private let columns = [GridItem(.adaptive(minimum: 104, maximum: 160), spacing: 12, alignment: .top)]
+
+    var body: some View {
+        Group {
+            if items.isEmpty && failed {
+                StateView(kind: .failed) { Task { await reload() } }
+            } else if items.isEmpty && loading {
+                StateView(kind: .loading)
+            } else if items.isEmpty && !hasMore {
+                StateView(kind: .empty)
+            } else {
+                grid
+            }
+        }
+        .screen()
+        .navigationTitle(library.name ?? "")
+        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .automatic), prompt: L.t("filter_title"))
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Menu {
+                    Picker(L.t("sort"), selection: $sort) {
+                        ForEach(LibrarySort.allCases) { s in Text(L.t(s.labelKey)).tag(s) }
+                    }
+                } label: {
+                    Image(systemName: "arrow.up.arrow.down")
+                }
+            }
+        }
+        .task(id: "\(sort.rawValue)|\(query)") {
+            // Typing: wait a moment so every key does not start a request.
+            if !query.isEmpty { try? await Task.sleep(nanoseconds: 350_000_000) }
+            guard !Task.isCancelled else { return }
+            await reload()
+        }
+    }
+
+    private var grid: some View {
+        ScrollView {
+            LazyVGrid(columns: columns, spacing: 18) {
+                ForEach(items) { item in
+                    NavigationLink(value: Route.details(item.id)) {
+                        GridPoster(item: item)
+                    }
+                    .buttonStyle(.plain)
+                    .onAppear {
+                        if item.id == items.last?.id { Task { await loadMore(generation) } }
+                    }
+                }
+            }
+            .padding(16)
+            if loading { ProgressView().tint(Theme.gold).padding() }
+        }
+    }
+
+    private func reload() async {
+        generation += 1
+        items = []
+        page = 0
+        hasMore = true
+        failed = false
+        loading = false
+        await loadMore(generation)
+    }
+
+    /// Next page; `gen` drops answers of a sort or filter that changed meanwhile.
+    private func loadMore(_ gen: Int) async {
+        guard hasMore, !loading, gen == generation else { return }
+        loading = true
+        do {
+            let next = page + 1
+            let result = try await app.api.libraryItems(library.id, page: next, pageSize: pageSize, sort: sort, query: query)
+            guard gen == generation else { return }
+            let known = Set(items.map(\.id))
+            items += (result.items ?? []).filter { !known.contains($0.id) }
+            page = next
+            hasMore = result.hasMore && !(result.items ?? []).isEmpty
+            loading = false
+        } catch {
+            guard gen == generation else { return }
+            loading = false
+            if Task.isCancelled { return }
+            failed = true
+            hasMore = false
+        }
+    }
+}
+
+/// Poster that fills its grid cell.
+struct GridPoster: View {
+    let item: MediaItem
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Color.clear
+                .aspectRatio(2 / 3, contentMode: .fit)
+                .overlay(RemoteImage(path: item.posterUrl))
+                .clipShape(RoundedRectangle(cornerRadius: Theme.radius))
+            Text(item.displayTitle)
+                .font(.caption.weight(.medium))
+                .foregroundColor(Theme.textBody)
+                .lineLimit(1)
+        }
+        .contentShape(Rectangle())
+    }
+}

@@ -1,0 +1,294 @@
+import SwiftUI
+
+/// Page of a film, series or episode: play / resume, favourite, watched, and for a
+/// series its seasons and episodes.
+struct DetailsView: View {
+    @EnvironmentObject private var app: AppModel
+    let itemId: String
+
+    @State private var item: MediaItem?
+    @State private var details: ItemDetails?
+    @State private var flags = ItemFlags()
+    @State private var state: WatchState?
+    @State private var seasons: [SeasonCard] = []
+    @State private var season: Int?
+    @State private var episodes: [Episode] = []
+    @State private var failed = false
+
+    var body: some View {
+        Group {
+            if let item {
+                content(item)
+            } else if failed {
+                StateView(kind: .failed) { Task { await load() } }
+            } else {
+                StateView(kind: .loading)
+            }
+        }
+        .screen()
+        .navigationBarTitleDisplayMode(.inline)
+        .task { if item == nil { await load() } }
+        .onReceive(NotificationCenter.default.publisher(for: .lisekPlaybackEnded)) { _ in
+            Task {
+                try? await Task.sleep(nanoseconds: 800_000_000)
+                await load()
+            }
+        }
+    }
+
+    // MARK: Loading
+
+    private func load() async {
+        failed = false
+        do {
+            async let media = app.api.mediaItem(itemId)
+            async let info = try? app.api.itemDetails(itemId)
+            async let itemFlags = try? app.api.itemState(itemId)
+            async let watch = try? app.api.watchState(of: itemId)
+            let loaded = try await media
+            details = await info
+            flags = await itemFlags ?? ItemFlags()
+            state = await watch
+            if loaded.isSeries {
+                seasons = (try? await app.api.seasonCards(itemId)) ?? []
+                let firstUnwatched = seasons.first(where: { ($0.unwatchedCount ?? 0) > 0 })?.season
+                let current = season ?? firstUnwatched ?? seasons.first?.season
+                season = current
+                if let current { await loadSeason(current) }
+            }
+            item = loaded
+        } catch {
+            if item == nil { failed = true }
+        }
+    }
+
+    private func loadSeason(_ number: Int) async {
+        episodes = (try? await app.api.season(itemId, number).episodes) ?? []
+    }
+
+    // MARK: Content
+
+    private func content(_ item: MediaItem) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                header(item)
+                VStack(alignment: .leading, spacing: 16) {
+                    actions(item)
+                    if let tagline = details?.tagline, !tagline.isEmpty {
+                        Text(tagline).font(.subheadline.italic()).foregroundColor(Theme.textMuted)
+                    }
+                    if let overview = item.overview, !overview.isEmpty {
+                        Text(overview).font(.body).foregroundColor(Theme.textBody)
+                    }
+                    credits
+                    if item.isSeries { seasonSection }
+                }
+                .padding(.horizontal, 16)
+            }
+            .padding(.bottom, 32)
+        }
+        .refreshable { await load() }
+    }
+
+    private func header(_ item: MediaItem) -> some View {
+        ZStack(alignment: .bottomLeading) {
+            RemoteImage(path: item.backdropUrl ?? item.posterUrl)
+                .frame(height: 240)
+                .frame(maxWidth: .infinity)
+                .clipped()
+            LinearGradient(colors: [.clear, .black], startPoint: .center, endPoint: .bottom)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(item.displayTitle)
+                    .font(.title.weight(.heavy))
+                    .foregroundColor(Theme.textPrimary)
+                    .lineLimit(3)
+                Text(metaLine(item))
+                    .font(.footnote)
+                    .foregroundColor(Theme.textMuted)
+            }
+            .padding(.horizontal, 16)
+            .padding(.bottom, 8)
+        }
+        .frame(height: 260)
+    }
+
+    private func metaLine(_ item: MediaItem) -> String {
+        var parts: [String] = []
+        if let ep = episodeLabel(season: item.season, episode: item.episode) { parts.append(ep) }
+        if let year = item.year { parts.append(String(year)) }
+        if let minutes = details?.runtimeMinutes, minutes > 0 { parts.append(L.f("runtime_min", minutes)) }
+        if let cert = item.certification, !cert.isEmpty { parts.append(cert) }
+        if let rating = details?.rating, rating > 0 { parts.append(String(format: "★ %.1f", rating)) }
+        if let video = details?.video?.label, !video.isEmpty { parts.append(video) }
+        if let genres = details?.genres, !genres.isEmpty { parts.append(genres.prefix(3).joined(separator: ", ")) }
+        return parts.joined(separator: " · ")
+    }
+
+    @ViewBuilder
+    private func actions(_ item: MediaItem) -> some View {
+        let playId = item.isSeries ? seriesPlayId : item.id
+        let resuming = !item.isSeries && (state?.inProgress ?? false)
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                if let playId {
+                    Button {
+                        PlayerPresenter.play(app, itemId: playId)
+                    } label: {
+                        Label(resuming ? L.t("resume") : L.t("play"), systemImage: "play.fill")
+                    }
+                    .buttonStyle(GoldButtonStyle())
+                }
+                if resuming {
+                    Button {
+                        PlayerPresenter.play(app, itemId: item.id, startOver: true)
+                    } label: {
+                        Image(systemName: "gobackward")
+                    }
+                    .buttonStyle(SoftButtonStyle())
+                    .accessibilityLabel(L.t("start_over"))
+                }
+                Button {
+                    toggle(favorite: !(flags.favorite ?? false))
+                } label: {
+                    Image(systemName: flags.favorite == true ? "heart.fill" : "heart")
+                        .foregroundColor(flags.favorite == true ? Theme.gold : Theme.textPrimary)
+                }
+                .buttonStyle(SoftButtonStyle())
+                .accessibilityLabel(L.t("favorite"))
+                if !item.isSeries {
+                    Button {
+                        toggle(watched: !(flags.watched ?? false))
+                    } label: {
+                        Image(systemName: flags.watched == true ? "checkmark.circle.fill" : "checkmark.circle")
+                            .foregroundColor(flags.watched == true ? Theme.gold : Theme.textPrimary)
+                    }
+                    .buttonStyle(SoftButtonStyle())
+                    .accessibilityLabel(L.t("watched"))
+                }
+            }
+            if resuming, let state {
+                VStack(alignment: .leading, spacing: 4) {
+                    ProgressLine(value: state.progress).frame(maxWidth: 240)
+                    Text(L.f("minutes_left", state.minutesLeft)).font(.caption).foregroundColor(Theme.textMuted)
+                }
+            }
+        }
+    }
+
+    /// The first season with something unwatched, else the first one (as the web panel).
+    private var seriesPlayId: String? {
+        let pick = seasons.first { ($0.unwatchedCount ?? 0) > 0 && !($0.playId ?? "").isEmpty }
+            ?? seasons.first { !($0.playId ?? "").isEmpty }
+        return pick?.playId
+    }
+
+    private func toggle(favorite: Bool? = nil, watched: Bool? = nil) {
+        let before = flags
+        if let favorite { flags.favorite = favorite }
+        if let watched { flags.watched = watched }
+        Task {
+            do {
+                try await app.api.setState(itemId, FlagsRequest(watched: watched, favorite: favorite))
+                if watched != nil { state = try? await app.api.watchState(of: itemId) }
+            } catch {
+                flags = before
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var credits: some View {
+        let directors = (details?.directors ?? []).compactMap(\.name)
+        let writers = (details?.writers ?? []).compactMap(\.name)
+        let studios = details?.studios ?? []
+        VStack(alignment: .leading, spacing: 6) {
+            if !directors.isEmpty { creditLine("director", directors) }
+            if !writers.isEmpty { creditLine("writers", writers) }
+            if !studios.isEmpty { creditLine("studios", studios) }
+        }
+    }
+
+    private func creditLine(_ key: String, _ names: [String]) -> some View {
+        (Text(L.t(key) + ": ").foregroundColor(Theme.textSubtle) + Text(names.joined(separator: ", ")).foregroundColor(Theme.textBody))
+            .font(.footnote)
+    }
+
+    // MARK: Seasons
+
+    @ViewBuilder
+    private var seasonSection: some View {
+        if !seasons.isEmpty {
+            VStack(alignment: .leading, spacing: 12) {
+                Menu {
+                    ForEach(seasons) { card in
+                        Button(seasonName(card)) {
+                            season = card.season
+                            Task { await loadSeason(card.season) }
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 6) {
+                        Text(seasonName(seasons.first { $0.season == season } ?? seasons[0]))
+                            .font(.title3.weight(.bold))
+                        Image(systemName: "chevron.down").font(.footnote.weight(.bold))
+                    }
+                    .foregroundColor(Theme.textPrimary)
+                }
+                LazyVStack(spacing: 14) {
+                    ForEach(episodes) { episode in
+                        Button {
+                            PlayerPresenter.play(app, itemId: episode.id)
+                        } label: {
+                            EpisodeRow(episode: episode)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+            .padding(.top, 8)
+        }
+    }
+
+    private func seasonName(_ card: SeasonCard) -> String {
+        if let name = card.name, !name.isEmpty { return name }
+        return card.season == 0 ? L.t("specials") : L.f("season_n", card.season)
+    }
+}
+
+/// One episode: thumbnail with progress, number, title and overview.
+struct EpisodeRow: View {
+    let episode: Episode
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            ZStack(alignment: .bottom) {
+                RemoteImage(path: episode.thumbUrl)
+                if let progress = episode.progress { ProgressLine(value: progress) }
+            }
+            .frame(width: 140, height: 79)
+            .clipShape(RoundedRectangle(cornerRadius: 6))
+            .overlay(alignment: .topTrailing) {
+                if episode.watched == true {
+                    Image(systemName: "checkmark.circle.fill")
+                        .foregroundColor(Theme.gold)
+                        .background(Circle().fill(Color.black))
+                        .padding(4)
+                }
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                Text("\(episode.number) · \(episode.title ?? "")")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundColor(Theme.textPrimary)
+                    .lineLimit(2)
+                if let minutes = episode.runtimeMinutes, minutes > 0 {
+                    Text(L.f("runtime_min", minutes)).font(.caption).foregroundColor(Theme.textSubtle)
+                }
+                if let overview = episode.overview, !overview.isEmpty {
+                    Text(overview).font(.caption).foregroundColor(Theme.textMuted).lineLimit(3)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .contentShape(Rectangle())
+    }
+}

@@ -1,0 +1,44 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Show Xcode
+        run: xcodebuild -version
+
+      - name: Generate the Xcode project
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Build for the simulator
+        run: |
+          mkdir -p build
+          xcodebuild build \
+            -project LisekMovie.xcodeproj -scheme LisekMovie -configuration Debug \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build/sim CODE_SIGNING_ALLOWED=NO | tee build/sim.log | grep -E "error:|warning:|BUILD" || true
+          test -d build/sim/Build/Products/Debug-iphonesimulator/LisekMovie.app
+
+      - name: Build unsigned .ipa
+        run: scripts/build-unsigned-ipa.sh "LisekMovie-${GITHUB_SHA::7}-unsigned.ipa"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LisekMovie-unsigned-ipa
+          path: dist/*.ipa
+          retention-days: 14

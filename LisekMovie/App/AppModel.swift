@@ -1,0 +1,193 @@
+import Foundation
+import UIKit
+
+extension Notification.Name {
+    /// Posted when the player closes: screens reload positions and watched marks.
+    static let lisekPlaybackEnded = Notification.Name("lisekPlaybackEnded")
+}
+
+/// App state: saved servers, the signed-in session and the interface language.
+@MainActor
+final class AppModel: ObservableObject {
+    @Published private(set) var servers: [ServerEntry] = []
+    @Published private(set) var session: Session?
+    @Published private(set) var user: User?
+    /// `pl` or `en`; the root view is rebuilt when it changes.
+    @Published private(set) var language: String = "pl"
+    /// A message shown in an alert (session expired, playback failed, ...).
+    @Published var alert: String?
+
+    let api: ApiClient
+
+    init() {
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
+        api = ApiClient(info: ClientInfo(
+            client: "LisekMovie iOS",
+            device: UIDevice.current.model,
+            deviceId: Self.deviceId(),
+            version: version
+        ))
+        servers = ServerStore.load()
+        let saved = UserDefaults.standard.string(forKey: "ui_language")
+        setLanguage(saved ?? L.deviceLanguage, remember: false)
+        api.onUnauthorized = { [weak self] in self?.sessionExpired() }
+    }
+
+    /// A random id kept for this install (the server lists sessions per device).
+    private static func deviceId() -> String {
+        if let id = UserDefaults.standard.string(forKey: "device_id") { return id }
+        let id = UUID().uuidString.lowercased()
+        UserDefaults.standard.set(id, forKey: "device_id")
+        return id
+    }
+
+    var sortedServers: [ServerEntry] { servers.sorted { $0.lastUsedAt > $1.lastUsedAt } }
+
+    // MARK: Language
+
+    func setLanguage(_ code: String, remember: Bool = true) {
+        L.use(code)
+        language = L.language
+        if remember { UserDefaults.standard.set(language, forKey: "ui_language") }
+    }
+
+    /// Picked in Settings: saved on the phone and in the account (like the web panel).
+    func chooseLanguage(_ code: String) {
+        setLanguage(code)
+        guard session != nil else { return }
+        Task { try? await api.setLanguage(code) }
+    }
+
+    // MARK: Servers
+
+    /// Checks the address and saves the server; throws a message for the user.
+    func addServer(address: String, name: String) async throws -> ServerEntry {
+        guard let url = Addresses.normalize(address) else { throw UserMessage(L.t("error_invalid_address")) }
+        guard Addresses.cleartextAllowed(url) else { throw UserMessage(L.t("error_https_required")) }
+        let health: Health
+        do {
+            health = try await api.health(url)
+        } catch let e as ApiError {
+            throw UserMessage(e.status == 0 ? L.t("error_connect") : L.t("error_not_lisek"))
+        }
+        guard health.service == "lisek-server" else { throw UserMessage(L.t("error_not_lisek")) }
+        if let status = try? await api.status(url), status.setupRequired == true || status.databaseConnected == false {
+            throw UserMessage(L.t("error_server_not_ready"))
+        }
+        let key = Addresses.key(url)
+        let trimmed = name.trimmingCharacters(in: .whitespaces)
+        var entry = servers.first { $0.id == key } ?? ServerEntry(id: key, name: "", url: key)
+        entry.name = trimmed.isEmpty ? (url.host ?? key) : trimmed
+        entry.version = health.version
+        upsert(entry)
+        return entry
+    }
+
+    func deleteServer(_ server: ServerEntry) {
+        if session?.server.id == server.id { session = nil; api.session = nil }
+        ServerStore.setToken(nil, for: server.id)
+        servers.removeAll { $0.id == server.id }
+        ServerStore.save(servers)
+    }
+
+    func hasToken(_ server: ServerEntry) -> Bool { ServerStore.token(for: server.id) != nil }
+
+    private func upsert(_ entry: ServerEntry) {
+        if let i = servers.firstIndex(where: { $0.id == entry.id }) { servers[i] = entry } else { servers.append(entry) }
+        ServerStore.save(servers)
+    }
+
+    // MARK: Session
+
+    /// Opens a server that still has a saved session. False when it needs a login.
+    func open(_ server: ServerEntry) -> Bool {
+        guard let token = ServerStore.token(for: server.id), let base = server.baseURL else { return false }
+        begin(Session(server: server, baseURL: base, token: token, username: server.username ?? ""))
+        Task { await loadUser() }
+        return true
+    }
+
+    /// Signs in; throws a message for the user.
+    func login(_ server: ServerEntry, username: String, password: String) async throws {
+        guard let base = server.baseURL else { throw UserMessage(L.t("error_invalid_address")) }
+        let response: LoginResponse
+        do {
+            response = try await api.login(base, username: username, password: password)
+        } catch let e as ApiError {
+            throw UserMessage(Self.loginMessage(e))
+        }
+        if response.user?.mustChangePassword == true {
+            // The restricted session can only change the password: end it.
+            let previous = api.session
+            api.session = Session(server: server, baseURL: base, token: response.token, username: username)
+            await api.logout()
+            api.session = previous
+            throw UserMessage(L.t("error_password_change"))
+        }
+        var entry = server
+        entry.username = response.user?.username ?? username
+        ServerStore.setToken(response.token, for: server.id)
+        begin(Session(server: entry, baseURL: base, token: response.token, username: entry.username ?? username))
+        if let user = response.user { apply(user) }
+    }
+
+    private static func loginMessage(_ e: ApiError) -> String {
+        switch (e.status, e.code) {
+        case (0, _): return L.t("error_connect")
+        case (401, _): return L.t("error_invalid_credentials")
+        case (429, _): return L.t("error_too_many_attempts")
+        case (503, _): return L.t("error_server_not_ready")
+        case (_, "decode"?): return L.t("error_not_lisek")
+        default: return L.t("error_generic")
+        }
+    }
+
+    private func begin(_ s: Session) {
+        var entry = s.server
+        entry.lastUsedAt = Date().timeIntervalSince1970
+        upsert(entry)
+        var started = s
+        started.server = entry
+        api.session = started
+        session = started
+    }
+
+    private func loadUser() async {
+        if let user = try? await api.me() { apply(user) }
+    }
+
+    /// The account's language wins over the phone's, unless picked in the app.
+    private func apply(_ user: User) {
+        self.user = user
+        if UserDefaults.standard.string(forKey: "ui_language") == nil, let lang = user.uiLanguage, lang == "pl" || lang == "en" {
+            setLanguage(lang, remember: false)
+        }
+    }
+
+    /// Back to the server list; the session stays saved.
+    func switchServer() {
+        session = nil
+        user = nil
+        api.session = nil
+    }
+
+    func logout() async {
+        guard let s = session else { return }
+        await api.logout()
+        ServerStore.setToken(nil, for: s.server.id)
+        switchServer()
+    }
+
+    private func sessionExpired() {
+        guard let s = session else { return }
+        ServerStore.setToken(nil, for: s.server.id)
+        switchServer()
+        alert = L.t("session_expired")
+    }
+}
+
+/// An error whose text is shown to the user as is.
+struct UserMessage: Error {
+    let text: String
+    init(_ text: String) { self.text = text }
+}

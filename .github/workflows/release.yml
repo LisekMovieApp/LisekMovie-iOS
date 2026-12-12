@@ -1,0 +1,43 @@
+name: Release
+
+# Push a tag vX.Y.Z: builds the unsigned .ipa and attaches it to a GitHub release.
+# Release notes come from docs/releases/vX.Y.Z.md (required).
+
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Check release notes and version
+        run: |
+          tag="${GITHUB_REF_NAME}"
+          test -f "docs/releases/${tag}.md" || { echo "::error::docs/releases/${tag}.md is missing"; exit 1; }
+          version=$(sed -n 's/^ *MARKETING_VERSION: *"\(.*\)"/\1/p' project.yml)
+          [ "v${version}" = "${tag}" ] || { echo "::error::project.yml MARKETING_VERSION is ${version}, tag is ${tag}"; exit 1; }
+
+      - name: Generate the Xcode project
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Build unsigned .ipa
+        run: |
+          scripts/build-unsigned-ipa.sh "LisekMovie-${GITHUB_REF_NAME#v}-unsigned.ipa"
+          cd dist && shasum -a 256 *.ipa > SHA256SUMS
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" dist/*.ipa dist/SHA256SUMS \
+            --title "LisekMovie iOS ${GITHUB_REF_NAME}" \
+            --notes-file "docs/releases/${GITHUB_REF_NAME}.md"
