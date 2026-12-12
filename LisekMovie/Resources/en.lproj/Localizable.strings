@@ -58,7 +58,7 @@
 "search_prompt" = "Films, series, episodes";
 "search_series" = "Series";
 "season_n" = "Season %ld";
-"server_address_help" = "IP or name, with or without a port, e.g. 10.0.0.5:8096 or https://movies.example.com";
+"server_address_help" = "IP or name, with or without a port (default 8096), e.g. 10.0.0.5:8096 or https://movies.example.com";
 "server_version" = "Server version";
 "servers_empty" = "Add your LisekMovie server's address to get started.";
 "servers_title" = "Your servers";

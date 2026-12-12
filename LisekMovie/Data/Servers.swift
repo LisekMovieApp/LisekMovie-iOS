@@ -32,6 +32,21 @@ enum Addresses {
         return parts.url
     }
 
+    /// LisekMovie server's default port.
+    static let defaultPort = 8096
+
+    /// Addresses to try, in order, for what the user typed. A port the user typed is used
+    /// exactly. Without a port: plain http tries the default port 8096 first, then the
+    /// scheme's own port (80); https tries 443 first (reverse proxy), then 8096.
+    static func candidates(_ input: String) -> [URL] {
+        guard let url = normalize(input) else { return [] }
+        guard let parts = URLComponents(url: url, resolvingAgainstBaseURL: false), parts.port == nil else { return [url] }
+        var withDefault = parts
+        withDefault.port = defaultPort
+        guard let alt = withDefault.url else { return [url] }
+        return url.scheme == "https" ? [url, alt] : [alt, url]
+    }
+
     /// The stored form of an address: no trailing slash.
     static func key(_ url: URL) -> String {
         var s = url.absoluteString

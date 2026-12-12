@@ -61,16 +61,25 @@ final class AppModel: ObservableObject {
     // MARK: Servers
 
     /// Checks the address and saves the server; throws a message for the user.
+    /// Without a port in the address it also tries the default port 8096.
     func addServer(address: String, name: String) async throws -> ServerEntry {
-        guard let url = Addresses.normalize(address) else { throw UserMessage(L.t("error_invalid_address")) }
-        guard Addresses.cleartextAllowed(url) else { throw UserMessage(L.t("error_https_required")) }
-        let health: Health
-        do {
-            health = try await api.health(url)
-        } catch let e as ApiError {
-            throw UserMessage(e.status == 0 ? L.t("error_connect") : L.t("error_not_lisek"))
+        let candidates = Addresses.candidates(address)
+        guard !candidates.isEmpty else { throw UserMessage(L.t("error_invalid_address")) }
+        guard candidates.allSatisfy(Addresses.cleartextAllowed) else { throw UserMessage(L.t("error_https_required")) }
+        var found: (URL, Health)?
+        var reachedSomething = false
+        for candidate in candidates {
+            do {
+                let health = try await api.health(candidate)
+                reachedSomething = true
+                if health.service == "lisek-server" { found = (candidate, health); break }
+            } catch let e as ApiError {
+                if e.status != 0 { reachedSomething = true }
+            } catch {}
         }
-        guard health.service == "lisek-server" else { throw UserMessage(L.t("error_not_lisek")) }
+        guard let (url, health) = found else {
+            throw UserMessage(reachedSomething ? L.t("error_not_lisek") : L.t("error_connect"))
+        }
         if let status = try? await api.status(url), status.setupRequired == true || status.databaseConnected == false {
             throw UserMessage(L.t("error_server_not_ready"))
         }
