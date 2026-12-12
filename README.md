@@ -1,9 +1,39 @@
-# LisekMovie for iPhone
+<p align="center">
+  <img src="docs/assets/logo.svg" alt="LisekMovie logo" width="140" />
+</p>
 
-Native iOS client for a [LisekMovie](https://github.com/LisekMovieApp) media server: SwiftUI interface,
-AVPlayer playback, the same look as the web panel and the Android app.
+<h1 align="center">LisekMovie for iPhone</h1>
 
-**Status: v0.1.0, first version, not yet tested on a real iPhone.**
+<p align="center">
+  <strong>Your films and series, on your iPhone.</strong><br />
+  Native client for a self-hosted LisekMovie server: Swift · SwiftUI · AVPlayer · iPhone and iPad
+</p>
+
+<p align="center">
+  <a href="https://github.com/LisekMovieApp/LisekMovie-iOS/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/LisekMovieApp/LisekMovie-iOS?sort=semver&label=release&color=bda24d" /></a>
+  <a href="https://github.com/LisekMovieApp/LisekMovie-iOS/actions"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/LisekMovieApp/LisekMovie-iOS/ci.yml?branch=main&label=CI" /></a>
+  <img alt="Swift" src="https://img.shields.io/badge/Swift-5-f05138?logo=swift&logoColor=white" />
+  <img alt="SwiftUI" src="https://img.shields.io/badge/UI-SwiftUI-0d96f6?logo=swift&logoColor=white" />
+  <img alt="AVPlayer" src="https://img.shields.io/badge/video-AVPlayer-555" />
+  <img alt="iOS" src="https://img.shields.io/badge/iOS-16%2B-000000?logo=apple&logoColor=white" />
+  <img alt="Platforms" src="https://img.shields.io/badge/platform-iPhone%20·%20iPad-555" />
+  <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-MIT-555" /></a>
+</p>
+
+<p align="center">
+  <a href="#what-v01-does">What works</a> ·
+  <a href="#build">Build</a> ·
+  <a href="#install-on-an-iphone-no-app-store">Install</a> ·
+  <a href="#releases">Releases</a>
+</p>
+
+---
+
+Thin client for a self-hosted [LisekMovie](https://github.com/LisekMovieApp/LisekMovie-app)
+server. The server is the only source of data; the app stores only the saved servers and
+one session token per server (in the Keychain).
+
+Status: **0.1.0**, first version, built by CI, not yet tested on a real iPhone.
 
 ## What v0.1 does
 
