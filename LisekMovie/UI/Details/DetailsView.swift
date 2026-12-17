@@ -73,12 +73,23 @@ struct DetailsView: View {
             VStack(alignment: .leading, spacing: 18) {
                 header(item)
                 VStack(alignment: .leading, spacing: 16) {
-                    actions(item)
+                    actions(item).frame(maxWidth: .infinity)
+                    if let video = details?.video?.label, !video.isEmpty {
+                        Divider().background(Theme.white10)
+                        HStack(spacing: 12) {
+                            Text(L.t("video_label")).frame(width: 90, alignment: .leading)
+                            Text(video)
+                        }
+                        .font(.subheadline).foregroundColor(Theme.textBody)
+                    }
                     if let tagline = details?.tagline, !tagline.isEmpty {
-                        Text(tagline).font(.subheadline.italic()).foregroundColor(Theme.textMuted)
+                        Text(tagline).font(.headline).foregroundColor(Theme.textPrimary)
                     }
                     if let overview = item.overview, !overview.isEmpty {
                         Text(overview).font(.body).foregroundColor(Theme.textBody)
+                    }
+                    if let genres = details?.genres, !genres.isEmpty {
+                        Text(genres.joined(separator: " · ")).font(.subheadline).foregroundColor(Theme.gold)
                     }
                     credits
                     if item.isSeries { seasonSection }
@@ -91,37 +102,57 @@ struct DetailsView: View {
     }
 
     private func header(_ item: MediaItem) -> some View {
-        ZStack(alignment: .bottomLeading) {
-            RemoteImage(path: item.backdropUrl ?? item.posterUrl)
-                .frame(height: 240)
-                .frame(maxWidth: .infinity)
-                .clipped()
-            LinearGradient(colors: [.clear, .black], startPoint: .center, endPoint: .bottom)
-            VStack(alignment: .leading, spacing: 6) {
-                Text(item.displayTitle)
-                    .font(.title.weight(.heavy))
-                    .foregroundColor(Theme.textPrimary)
-                    .lineLimit(3)
-                Text(metaLine(item))
-                    .font(.footnote)
-                    .foregroundColor(Theme.textMuted)
+        VStack(spacing: 12) {
+            ZStack(alignment: .top) {
+                Color.clear
+                    .frame(height: 240)
+                    .overlay {
+                        RemoteImage(path: item.backdropUrl ?? item.posterUrl).opacity(0.55)
+                    }
+                    .clipped()
+                    .overlay(LinearGradient(colors: [.black.opacity(0.45), .clear, .black],
+                                            startPoint: .top, endPoint: .bottom))
+                if let path = item.posterUrl, !path.isEmpty {
+                    RemoteImage(path: path)
+                        .frame(width: 160, height: 240)
+                        .clipShape(RoundedRectangle(cornerRadius: Theme.radius))
+                        .overlay(RoundedRectangle(cornerRadius: Theme.radius).stroke(Theme.white10))
+                        .shadow(radius: 12)
+                        .padding(.top, 128)
+                        .accessibilityHidden(true)
+                }
             }
+            Text(item.displayTitle)
+                .font(.title2.bold())
+                .multilineTextAlignment(.center)
+                .foregroundColor(Theme.textPrimary)
+                .padding(.horizontal, 16)
+            let facts = metadata(item)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) {
+                    ForEach(facts.indices, id: \.self) { i in
+                        Text(facts[i]).font(.footnote).fixedSize()
+                            .padding(.horizontal, 7).padding(.vertical, 4)
+                            .background(Theme.white10).cornerRadius(4)
+                    }
+                }
+                Text(facts.joined(separator: " · ")).font(.footnote).multilineTextAlignment(.center)
+            }
+            .foregroundColor(Theme.textPrimary)
             .padding(.horizontal, 16)
-            .padding(.bottom, 8)
         }
-        .frame(height: 260)
     }
 
-    private func metaLine(_ item: MediaItem) -> String {
+    private func metadata(_ item: MediaItem) -> [String] {
         var parts: [String] = []
         if let ep = episodeLabel(season: item.season, episode: item.episode) { parts.append(ep) }
         if let year = item.year { parts.append(String(year)) }
-        if let minutes = details?.runtimeMinutes, minutes > 0 { parts.append(L.f("runtime_min", minutes)) }
+        if let minutes = details?.runtimeMinutes, minutes > 0 {
+            parts.append(minutes >= 60 ? L.f("runtime_hours", minutes / 60, minutes % 60) : L.f("runtime_min", minutes))
+        }
         if let cert = item.certification, !cert.isEmpty { parts.append(cert) }
         if let rating = details?.rating, rating > 0 { parts.append(String(format: "★ %.1f", rating)) }
-        if let video = details?.video?.label, !video.isEmpty { parts.append(video) }
-        if let genres = details?.genres, !genres.isEmpty { parts.append(genres.prefix(3).joined(separator: ", ")) }
-        return parts.joined(separator: " · ")
+        return parts
     }
 
     @ViewBuilder

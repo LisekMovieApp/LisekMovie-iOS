@@ -78,3 +78,9 @@
 "switch_server" = "Switch server";
 "watched" = "Watched";
 "writers" = "Writers";
+"hero_movie" = "Film";
+"hero_series" = "Series";
+"hero_pause" = "Pause slideshow";
+"hero_resume" = "Resume slideshow";
+"runtime_hours" = "%ldh %ldm";
+"video_label" = "Video";

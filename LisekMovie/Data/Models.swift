@@ -92,7 +92,7 @@ struct WatchState: Decodable, Identifiable, Hashable {
     }
 
     var minutesLeft: Int {
-        max(1, Int(((durationSeconds ?? 0) - (positionSeconds ?? 0)) / 60))
+        max(1, Int((((durationSeconds ?? 0) - (positionSeconds ?? 0)) / 60).rounded()))
     }
 }
 

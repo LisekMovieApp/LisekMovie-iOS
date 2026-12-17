@@ -35,51 +35,49 @@ struct PosterCard: View {
         .frame(width: width, alignment: .leading)
         .contentShape(Rectangle())
     }
+}
 
-    private func badgeText(_ badge: String?) -> String? {
-        switch badge {
-        case "new_series": return L.t("badge_new_series")
-        case "new_season": return L.t("badge_new_season")
-        case "new_episodes": return L.t("badge_new_episodes")
-        case "new", "new_movie": return L.t("badge_new_movie")
-        default: return nil
-        }
+private func badgeText(_ badge: String?) -> String? {
+    switch badge {
+    case "new_series": return L.t("badge_new_series")
+    case "new_season": return L.t("badge_new_season")
+    case "new_episodes": return L.t("badge_new_episodes")
+    case "new", "new_movie": return L.t("badge_new_movie")
+    default: return nil
     }
 }
 
-/// Landscape card of "Continue watching" with its progress line.
+/// Web-style 16:9 card with an optional caption and progress bar.
 struct LandscapeCard: View {
     let imagePath: String?
     let title: String
     let caption: String
     let progress: Double?
-    var width: CGFloat = 230
+    var badge: String? = nil
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    private var width: CGFloat { sizeClass == .regular ? 288 : 185 }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            ZStack(alignment: .bottom) {
-                RemoteImage(path: imagePath)
-                    .frame(width: width, height: width * 9 / 16)
-                Image(systemName: "play.circle.fill")
-                    .font(.system(size: 34))
-                    .foregroundColor(Color.white.opacity(0.9))
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                if let progress {
-                    ProgressLine(value: progress)
+        ZStack(alignment: .bottomLeading) {
+            RemoteImage(path: imagePath).frame(width: width, height: width * 9 / 16).clipped()
+            LinearGradient(colors: [.clear, .black.opacity(0.9)], startPoint: .center, endPoint: .bottom)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.footnote.weight(.medium)).lineLimit(1)
+                if !caption.isEmpty {
+                    Text(caption).font(.caption2).foregroundColor(Theme.textBody).lineLimit(1)
                 }
             }
-            .frame(width: width, height: width * 9 / 16)
-            .clipShape(RoundedRectangle(cornerRadius: Theme.radius))
-            Text(title)
-                .font(.footnote.weight(.medium))
-                .foregroundColor(Theme.textBody)
-                .lineLimit(1)
-            Text(caption)
-                .font(.caption2)
-                .foregroundColor(Theme.textSubtle)
-                .lineLimit(1)
+            .foregroundColor(Theme.textPrimary).padding(8)
+            if let progress { ProgressLine(value: progress) }
         }
-        .frame(width: width, alignment: .leading)
+        .frame(width: width, height: width * 9 / 16)
+        .overlay(alignment: .topLeading) {
+            if let badge = badgeText(badge) {
+                Text(badge).font(.caption2.bold()).foregroundColor(.black)
+                    .padding(4).background(Theme.gold).cornerRadius(4).padding(6)
+            }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 6))
         .contentShape(Rectangle())
     }
 }

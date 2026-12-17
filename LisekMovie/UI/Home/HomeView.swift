@@ -47,8 +47,9 @@ struct HomeView: View {
     private func content(_ feed: HomeFeed) -> some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 26) {
-                if let hero = feed.hero {
-                    HeroView(item: hero)
+                if !feed.slides.isEmpty {
+                    HeroView(items: feed.slides)
+                        .id(feed.slides.map(\.id))
                 }
                 if !continueWatching.isEmpty {
                     MediaRow(title: L.t("row_continue")) {
@@ -67,8 +68,8 @@ struct HomeView: View {
                         }
                     }
                 }
-                row("row_top10", feed.top10)
                 row("row_recently_added", feed.recentlyAdded)
+                row("row_top10", feed.top10)
                 row("row_recommended", feed.recommended)
                 row("row_popular", feed.popular)
             }
@@ -83,7 +84,12 @@ struct HomeView: View {
             MediaRow(title: L.t(titleKey)) {
                 ForEach(items) { item in
                     NavigationLink(value: Route.details(item.id)) {
-                        PosterCard(item: item)
+                        if titleKey == "row_top10" {
+                            PosterCard(item: item)
+                        } else {
+                            LandscapeCard(imagePath: item.backdropUrl ?? item.posterUrl,
+                                          title: item.displayTitle, caption: "", progress: nil, badge: item.badge)
+                        }
                     }
                     .buttonStyle(.plain)
                 }
@@ -98,48 +104,109 @@ struct HomeView: View {
     }
 }
 
-/// Big backdrop with the title, overview and Play / More info.
-struct HeroView: View {
+private extension HomeFeed {
+    var slides: [MediaItem] {
+        var candidates = [hero].compactMap { $0 }
+        candidates += recommended ?? []
+        candidates += popular ?? []
+        candidates += recentlyAdded ?? []
+        var seen = Set<String>()
+        return Array(candidates.filter { seen.insert($0.id).inserted }.prefix(5))
+    }
+}
+
+private struct HeroView: View {
+    let items: [MediaItem]
     @EnvironmentObject private var app: AppModel
-    let item: MediaItem
+    @Environment(\.scenePhase) private var phase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+    @State private var index = 0
+    @State private var paused = false
+    @State private var logo: UIImage?
+    private var item: MediaItem { items[index] }
+    private var rotating: Bool { items.count > 1 && !paused && !reduceMotion && !voiceOver && phase == .active }
 
     var body: some View {
-        ZStack(alignment: .bottomLeading) {
-            RemoteImage(path: item.backdropUrl ?? item.posterUrl)
-                .frame(height: 300)
-                .frame(maxWidth: .infinity)
-                .clipped()
-            LinearGradient(colors: [.clear, .black.opacity(0.6), .black], startPoint: .top, endPoint: .bottom)
-            VStack(alignment: .leading, spacing: 10) {
-                Text(item.displayTitle)
-                    .font(.largeTitle.weight(.heavy))
-                    .foregroundColor(Theme.textPrimary)
-                    .lineLimit(2)
-                if let overview = item.overview, !overview.isEmpty {
-                    Text(overview)
-                        .font(.subheadline)
-                        .foregroundColor(Theme.textBody)
-                        .lineLimit(3)
-                }
-                HStack(spacing: 10) {
-                    // A series opens its page, where the right episode is picked.
-                    if !item.isSeries {
-                        Button {
-                            PlayerPresenter.play(app, itemId: item.id)
-                        } label: {
-                            Label(L.t("play"), systemImage: "play.fill")
+        VStack(alignment: .leading, spacing: 12) {
+            if items.count > 1 {
+                HStack(spacing: 0) {
+                    Spacer()
+                    if !reduceMotion && !voiceOver {
+                        Button { paused.toggle() } label: {
+                            Image(systemName: paused ? "play.fill" : "pause.fill")
+                                .font(.caption).frame(width: 32, height: 32)
+                                .overlay(Circle().stroke(Color.white.opacity(0.35)))
+                                .frame(width: 44, height: 44)
                         }
-                        .buttonStyle(GoldButtonStyle())
-                        .frame(maxWidth: 160)
+                        .accessibilityLabel(Text(L.t(paused ? "hero_resume" : "hero_pause")))
                     }
-                    NavigationLink(value: Route.details(item.id)) {
-                        Label(L.t("more_info"), systemImage: "info.circle")
+                    ForEach(items.indices, id: \.self) { i in
+                        Button { paused = true; index = i } label: {
+                            Capsule().fill(i == index ? Theme.gold : Color.white.opacity(0.4))
+                                .frame(width: i == index ? 32 : 12, height: 6)
+                                .padding(.horizontal, 4).frame(height: 44).contentShape(Rectangle())
+                        }
+                        .accessibilityLabel(Text(items[i].displayTitle))
+                        .accessibilityAddTraits(i == index ? .isSelected : [])
                     }
-                    .buttonStyle(SoftButtonStyle())
                 }
+                .buttonStyle(.plain)
             }
-            .padding(16)
+            Spacer(minLength: 80)
+            if let logo {
+                Image(uiImage: logo).resizable().scaledToFit()
+                    .frame(maxWidth: 280, maxHeight: 84, alignment: .leading)
+                    .accessibilityLabel(Text(item.displayTitle))
+            } else {
+                Text(item.displayTitle).font(.largeTitle.weight(.heavy)).lineLimit(2)
+            }
+            Text([item.year.map { String($0) }, L.t(item.isSeries ? "hero_series" : "hero_movie")]
+                .compactMap { $0 }.joined(separator: " · ")).font(.subheadline.weight(.semibold))
+            if let overview = item.overview, !overview.isEmpty {
+                Text(overview).font(.subheadline).lineLimit(3)
+            }
+            HStack(spacing: 8) {
+                if !item.isSeries {
+                    Button { PlayerPresenter.play(app, itemId: item.id) } label: {
+                        Label(L.t("play"), systemImage: "play.fill")
+                    }
+                    .buttonStyle(GoldButtonStyle()).fixedSize(horizontal: true, vertical: false)
+                }
+                NavigationLink(value: Route.details(item.id)) {
+                    Label(L.t("more_info"), systemImage: "info.circle")
+                }
+                .buttonStyle(SoftButtonStyle())
+            }
         }
-        .frame(height: 340)
+        .foregroundColor(Theme.textPrimary)
+        .padding(16)
+        .frame(maxWidth: .infinity, minHeight: 460, alignment: .bottomLeading)
+        .background {
+            GeometryReader { geo in
+                RemoteImage(path: item.backdropUrl ?? item.posterUrl)
+                    .frame(width: geo.size.width, height: geo.size.height).clipped()
+                    .overlay(LinearGradient(colors: [.black.opacity(0.35), .clear, .black.opacity(0.75), .black],
+                                            startPoint: .top, endPoint: .bottom))
+            }
+        }
+        .contentShape(Rectangle())
+        .simultaneousGesture(DragGesture(minimumDistance: 40).onEnded { drag in
+            guard abs(drag.translation.width) > abs(drag.translation.height) else { return }
+            paused = true
+            index = (index + (drag.translation.width < 0 ? 1 : -1) + items.count) % items.count
+        })
+        .task(id: rotating ? item.id : nil) {
+            guard rotating else { return }
+            do { try await Task.sleep(nanoseconds: 9_000_000_000) } catch { return }
+            guard !Task.isCancelled else { return }
+            index = (index + 1) % items.count
+        }
+        .task(id: item.id) {
+            logo = nil
+            guard let url = app.api.absolute(item.logoUrl) else { return }
+            let image = await ImageCache.shared.image(url, api: app.api)
+            if !Task.isCancelled { logo = image }
+        }
     }
 }

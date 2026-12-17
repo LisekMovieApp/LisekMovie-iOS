@@ -78,3 +78,9 @@
 "switch_server" = "Zmień serwer";
 "watched" = "Obejrzane";
 "writers" = "Scenariusz";
+"hero_movie" = "Film";
+"hero_series" = "Serial";
+"hero_pause" = "Wstrzymaj pokaz polecanych";
+"hero_resume" = "Wznów pokaz polecanych";
+"runtime_hours" = "%ldh %ldm";
+"video_label" = "Wideo";
