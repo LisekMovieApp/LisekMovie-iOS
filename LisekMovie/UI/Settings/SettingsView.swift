@@ -4,6 +4,8 @@ import SwiftUI
 struct SettingsView: View {
     @EnvironmentObject private var app: AppModel
     @State private var confirmLogout = false
+    /// The server takes bug reports (`bug_reports` in `/api/client/hello`).
+    @State private var reports = false
 
     private var version: String {
         let v = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
@@ -36,10 +38,22 @@ struct SettingsView: View {
             }
             .listRowBackground(Theme.surface)
 
+            if reports {
+                Section {
+                    NavigationLink(L.t("report_title")) { ReportView() }
+                } footer: {
+                    Text(L.t("report_intro"))
+                }
+                .listRowBackground(Theme.surface)
+            }
+
             Section {
                 row(L.t("app_version"), version)
             }
             .listRowBackground(Theme.surface)
+        }
+        .task(id: app.session?.baseURL) {
+            reports = await app.api.features().contains(BugReports.feature)
         }
         .scrollContentBackground(.hidden)
         .screen()

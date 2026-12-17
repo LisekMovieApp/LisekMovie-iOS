@@ -84,3 +84,31 @@
 "hero_resume" = "Wznów pokaz polecanych";
 "runtime_hours" = "%ldh %ldm";
 "video_label" = "Wideo";
+
+/* Zgłoś problem (Ustawienia) */
+"report_title" = "Zgłoś problem";
+"report_intro" = "Coś nie działa? Opisz, co się stało. Zgłoszenie trafi do administratora Twojego serwera.";
+"report_category" = "Czego dotyczy";
+"report_cat_playback" = "Odtwarzanie";
+"report_cat_ui" = "Wygląd i działanie";
+"report_cat_account" = "Konto i logowanie";
+"report_cat_downloads" = "Pobrane";
+"report_cat_other" = "Inne";
+"report_description" = "Opis";
+"report_placeholder" = "Np. włączam odcinek 3, po 10 minutach obraz się zatrzymuje.";
+"report_attach_log" = "Dołącz dziennik aplikacji";
+"report_privacy" = "Razem ze zgłoszeniem wysyłane są: wersja aplikacji, system, model urządzenia i (jeśli włączone) ostatnie wpisy dziennika. Hasła i tokeny są usuwane z dziennika przed wysłaniem.";
+"report_add_picture" = "Dołącz obraz";
+"report_change_picture" = "Wybierz inny obraz";
+"report_picture_added" = "Obraz dołączony (%ld KB)";
+"report_remove_picture" = "Usuń";
+"report_picture_invalid" = "Nie można odczytać tego obrazu.";
+"report_picture_too_large" = "Obraz jest za duży.";
+"report_send" = "Wyślij zgłoszenie";
+"report_sending" = "Wysyłanie…";
+"report_empty" = "Opisz problem.";
+"report_too_long" = "Opis jest za długi (najwyżej 5000 znaków).";
+"report_thanks" = "Dziękujemy! Zgłoszenie zostało wysłane.";
+"report_rate_limited" = "Wysłano już dużo zgłoszeń. Spróbuj ponownie później.";
+"report_unreachable" = "Brak połączenia z serwerem. Tekst został zachowany: spróbuj ponownie później.";
+"report_failed" = "Nie udało się wysłać zgłoszenia. Spróbuj ponownie później.";

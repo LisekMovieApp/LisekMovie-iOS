@@ -181,13 +181,50 @@ final class ApiClient {
         return data
     }
 
+    // MARK: Bug reports
+
+    /// The server's feature flags from `/api/client/hello`; empty for servers without it.
+    func features() async -> [String] {
+        guard let base = session?.baseURL else { return [] }
+        guard let data = try? await send("GET", "api/client/hello", base: base, authed: false),
+              let hello = try? Self.decoder.decode(ClientHello.self, from: data),
+              hello.product == "lisek-server" else { return [] }
+        return hello.features ?? []
+    }
+
+    /// `POST /api/reports` (feature `bug_reports`): a bug report with an optional JPEG picture.
+    func sendBugReport(_ report: BugReportRequest, picture: Data?) async throws -> BugReportCreated {
+        let boundary = "lisek-report-\(UUID().uuidString)"
+        var body = Data()
+        func add(_ text: String) { body.append(Data(text.utf8)) }
+        add("--\(boundary)\r\n")
+        add("Content-Disposition: form-data; name=\"report\"\r\nContent-Type: application/json\r\n\r\n")
+        body.append(try encode(report))
+        add("\r\n")
+        if let picture {
+            add("--\(boundary)\r\n")
+            add("Content-Disposition: form-data; name=\"screenshot\"; filename=\"screenshot.jpg\"\r\nContent-Type: image/jpeg\r\n\r\n")
+            body.append(picture)
+            add("\r\n")
+        }
+        add("--\(boundary)--\r\n")
+        return try decode(try await send("POST", "api/reports", body: body, contentType: "multipart/form-data; boundary=\(boundary)"))
+    }
+
     // MARK: Plumbing
 
     private func get<T: Decodable>(_ path: String) async throws -> T {
         try decode(try await send("GET", path))
     }
 
-    private func send(_ method: String, _ path: String, body: Data? = nil, base: URL? = nil, authed: Bool = true) async throws -> Data {
+    private func send(
+        _ method: String,
+        _ path: String,
+        body: Data? = nil,
+        base: URL? = nil,
+        authed: Bool = true,
+        contentType: String = "application/json"
+    ) async throws -> Data {
         guard let root = base ?? session?.baseURL else { throw ApiError(status: 401, code: "missing_token") }
         guard let url = Self.join(root, path) else { throw ApiError(status: 0, code: "bad_url") }
         var request = URLRequest(url: url)
@@ -195,7 +232,7 @@ final class ApiClient {
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         if let body {
             request.httpBody = body
-            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.setValue(contentType, forHTTPHeaderField: "Content-Type")
         }
         if authed {
             guard let auth = authorization else { throw ApiError(status: 401, code: "missing_token") }

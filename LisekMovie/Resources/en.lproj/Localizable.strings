@@ -84,3 +84,31 @@
 "hero_resume" = "Resume slideshow";
 "runtime_hours" = "%ldh %ldm";
 "video_label" = "Video";
+
+/* Report a problem (Settings) */
+"report_title" = "Report a problem";
+"report_intro" = "Something not working? Describe what happened. The report goes to your server's administrator.";
+"report_category" = "What it is about";
+"report_cat_playback" = "Playback";
+"report_cat_ui" = "Look and behaviour";
+"report_cat_account" = "Account and sign-in";
+"report_cat_downloads" = "Downloads";
+"report_cat_other" = "Other";
+"report_description" = "Description";
+"report_placeholder" = "E.g. I start episode 3 and after 10 minutes the picture freezes.";
+"report_attach_log" = "Attach the app log";
+"report_privacy" = "The report includes the app version, the system, the device model and (if switched on) the last log entries. Passwords and tokens are removed from the log before sending.";
+"report_add_picture" = "Attach a picture";
+"report_change_picture" = "Choose another picture";
+"report_picture_added" = "Picture attached (%ld KB)";
+"report_remove_picture" = "Remove";
+"report_picture_invalid" = "This picture cannot be read.";
+"report_picture_too_large" = "The picture is too large.";
+"report_send" = "Send report";
+"report_sending" = "Sending…";
+"report_empty" = "Describe the problem.";
+"report_too_long" = "The description is too long (5000 characters at most).";
+"report_thanks" = "Thank you! The report was sent.";
+"report_rate_limited" = "Many reports were sent already. Try again later.";
+"report_unreachable" = "The server cannot be reached. Your text is kept: try again later.";
+"report_failed" = "The report could not be sent. Try again later.";
