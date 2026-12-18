@@ -142,7 +142,7 @@ final class AppModel: ObservableObject {
 
     private static func loginMessage(_ e: ApiError) -> String {
         switch (e.status, e.code) {
-        case (0, _): return L.t("error_connect")
+        case (0, _): return e.userMessage
         case (401, _): return L.t("error_invalid_credentials")
         case (429, _): return L.t("error_too_many_attempts")
         case (503, _): return L.t("error_server_not_ready")

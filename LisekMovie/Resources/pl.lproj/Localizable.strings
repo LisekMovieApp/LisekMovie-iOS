@@ -117,3 +117,33 @@
 "dev_notice_bar" = "LisekMovie jest wciąż rozwijany i mogą zdarzać się błędy. Dziękujemy za cierpliwość i zgłaszanie problemów!";
 "about_dev_notice" = "LisekMovie jest wciąż rozwijany, więc mogą zdarzać się błędy. Jeśli coś nie działa, zgłoś to przez „Zgłoś problem” wyżej albo daj znać administratorowi serwera.";
 "dev_notice_ok" = "Rozumiem";
+
+/* 0.5.0: connection, reconnect, statistics */
+"error_no_network" = "Brak sieci na tym telefonie. Sprawdź Wi-Fi lub dane komórkowe.";
+"error_name_not_found" = "Nie można znaleźć adresu serwera. Sprawdź internet i pisownię adresu.";
+"error_server_stopped" = "Komputer z serwerem odpowiada, ale LisekMovie na nim nie działa (wyłączony albo się uruchamia).";
+"error_no_answer" = "Serwer nie odpowiada. Poza domem włącz WireGuard; w domu sprawdź, czy serwer jest włączony.";
+"error_server_busy" = "Serwer jest zajęty: zbyt wiele osób ogląda z konwersją. Spróbuj za chwilę.";
+"error_server_failure" = "Błąd serwera. Spróbuj później.";
+"auto_retry" = "Spróbuję ponownie sam za kilka sekund.";
+"player_reconnecting" = "Utracono połączenie z serwerem. Łączę ponownie…";
+"player_reconnect_attempt" = "Próba %ld z %ld";
+"player_reconnected" = "Połączenie wróciło, oglądasz dalej.";
+"player_quality_lowered" = "Wolne połączenie: obniżono jakość do %@.";
+"quality_original" = "Oryginalna";
+"stats_title" = "Statystyki odtwarzania";
+"stats_mode" = "Tryb";
+"stats_direct" = "Odtwarzanie bezpośrednie";
+"stats_remux" = "Zmiana kontenera (remux)";
+"stats_transcode" = "Konwersja (transkodowanie)";
+"stats_sent" = "Serwer wysyła";
+"stats_quality" = "Jakość";
+"stats_lowered" = "obniżona automatycznie";
+"stats_video" = "Obraz";
+"stats_bitrate" = "Bitrate";
+"stats_network" = "Sieć";
+"stats_dropped" = "Zgubione klatki";
+"stats_buffer" = "Bufor";
+"stats_stalls" = "Zacięcia (2 min)";
+"settings_stats" = "Statystyki odtwarzania";
+"settings_stats_footer" = "Pokazuje nad filmem tryb, jakość, bitrate, bufor i zacięcia.";

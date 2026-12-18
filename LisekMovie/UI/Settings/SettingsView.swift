@@ -6,6 +6,7 @@ struct SettingsView: View {
     @State private var confirmLogout = false
     /// The server takes bug reports (`bug_reports` in `/api/client/hello`).
     @State private var reports = false
+    @AppStorage(PlaybackController.statsKey) private var playerStats = false
 
     private var version: String {
         let v = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
@@ -29,6 +30,13 @@ struct SettingsView: View {
                 }
                 .pickerStyle(.inline)
                 .labelsHidden()
+            }
+            .listRowBackground(Theme.surface)
+
+            Section {
+                Toggle(L.t("settings_stats"), isOn: $playerStats).tint(Theme.gold)
+            } footer: {
+                Text(L.t("settings_stats_footer"))
             }
             .listRowBackground(Theme.surface)
 

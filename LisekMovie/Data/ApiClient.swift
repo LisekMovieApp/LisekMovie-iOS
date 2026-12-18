@@ -6,11 +6,72 @@ struct ApiError: Error {
     var status: Int
     var code: String?
     var detail: String?
+    /// Why the server could not be reached (status 0).
+    var problem: ConnectionProblem?
 
     var isUnauthorized: Bool { status == 401 }
 
     static func unreachable(_ error: Error) -> ApiError {
-        ApiError(status: 0, code: "connect", detail: error.localizedDescription)
+        ApiError(status: 0, code: "connect", detail: error.localizedDescription, problem: ConnectionProblem(error))
+    }
+
+    /// Worth trying again later: no connection, a restarting or busy server.
+    var isTemporary: Bool {
+        (status == 0 && code == "connect") || status == 429 || (500...599).contains(status)
+    }
+
+    /// Text for the user that says where to look.
+    var userMessage: String {
+        switch (status, code) {
+        case (0, _):
+            switch problem {
+            case .noNetwork?: return L.t("error_no_network")
+            case .nameNotFound?: return L.t("error_name_not_found")
+            case .refused?: return L.t("error_server_stopped")
+            case .noAnswer?: return L.t("error_no_answer")
+            case nil: return L.t("error_connect")
+            }
+        case (_, "transcode_capacity_reached"?): return L.t("error_server_busy")
+        case (429, _): return L.t("error_too_many_attempts")
+        case (503, _): return L.t("error_server_not_ready")
+        case (500...599, _): return L.t("error_server_failure")
+        default: return L.t("error_generic")
+        }
+    }
+}
+
+/// Why the server could not be reached, told apart so the user knows where to look.
+enum ConnectionProblem {
+    /// This phone has no network.
+    case noNetwork
+    /// The server's name cannot be found (DNS).
+    case nameNotFound
+    /// The computer answers but LisekMovie does not listen: stopped or starting.
+    case refused
+    /// Nothing answers: the server is off, or WireGuard is not connected.
+    case noAnswer
+
+    init?(_ error: Error) {
+        guard let e = error as? URLError else { return nil }
+        switch e.code {
+        case .notConnectedToInternet, .dataNotAllowed, .internationalRoamingOff: self = .noNetwork
+        case .cannotFindHost, .dnsLookupFailed: self = .nameNotFound
+        case .cannotConnectToHost: self = .refused
+        case .timedOut, .networkConnectionLost: self = .noAnswer
+        default: return nil
+        }
+    }
+}
+
+/// The last failed request, so a screen that only knows "it failed" can say why.
+final class LastFailure {
+    static let shared = LastFailure()
+    private let lock = NSLock()
+    private var value: ApiError?
+
+    var error: ApiError? {
+        get { lock.lock(); defer { lock.unlock() }; return value }
+        set { lock.lock(); value = newValue; lock.unlock() }
     }
 }
 
@@ -238,7 +299,9 @@ final class ApiClient {
         do {
             (data, response) = try await urlSession.data(for: request)
         } catch {
-            throw ApiError.unreachable(error)
+            let failure = ApiError.unreachable(error)
+            LastFailure.shared.error = failure
+            throw failure
         }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(status) else {
@@ -248,7 +311,9 @@ final class ApiClient {
                 let handler = onUnauthorized
                 await MainActor.run { handler?() }
             }
-            throw ApiError(status: status, code: code)
+            let failure = ApiError(status: status, code: code)
+            LastFailure.shared.error = failure
+            throw failure
         }
         return data
     }

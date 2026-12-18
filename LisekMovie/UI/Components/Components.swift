@@ -116,11 +116,14 @@ struct MediaRow<Content: View>: View {
     }
 }
 
-/// Loading, error with retry, or empty.
+/// Loading, error with retry, or empty. A failure for a passing reason
+/// (network, restarting server) is tried again by itself every 10 s.
 struct StateView: View {
     enum Kind { case loading, failed, empty }
     let kind: Kind
     var retry: (() -> Void)?
+    /// Read once when the view appears: why the last request failed.
+    @State private var failure = LastFailure.shared.error
 
     var body: some View {
         VStack(spacing: 14) {
@@ -133,7 +136,16 @@ struct StateView: View {
                 Text(L.t("load_failed"))
                     .multilineTextAlignment(.center)
                     .foregroundColor(Theme.textBody)
+                if let failure {
+                    Text(failure.userMessage)
+                        .font(.footnote)
+                        .multilineTextAlignment(.center)
+                        .foregroundColor(Theme.textMuted)
+                }
                 if let retry {
+                    if failure?.isTemporary == true {
+                        Text(L.t("auto_retry")).font(.footnote).foregroundColor(Theme.textMuted)
+                    }
                     Button(L.t("retry"), action: retry).buttonStyle(SoftButtonStyle())
                 }
             case .empty:
@@ -142,6 +154,11 @@ struct StateView: View {
         }
         .padding(32)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .task(id: kind == .failed) {
+            guard kind == .failed, let retry, failure?.isTemporary == true else { return }
+            try? await Task.sleep(nanoseconds: 10_000_000_000)
+            if !Task.isCancelled { retry() }
+        }
     }
 }
 

@@ -18,8 +18,24 @@ final class PlaybackController: NSObject {
     private var started = false
     private var closed = false
 
-    /// Called when playback cannot start or fails; the screen closes.
-    var onFail: (@MainActor () -> Void)?
+    /// The last session and where it was, to start again after the stream broke.
+    private var lastSession: StartResponse?
+    private var lastPosition: Double = 0
+    private var reconnecting: Task<Void, Never>?
+    /// Highest picture asked from the server; lowered after stalls.
+    private var maxHeight: Int?
+    private var lowered = false
+    /// Stalls: when recent ones began, the one going on, and when buffering is expected.
+    private var stalls: [Date] = []
+    private var stallSince: Date?
+    private var settledFrom = Date()
+    private var monitor: Task<Void, Never>?
+
+    /// Called when playback cannot start or fails; the screen closes with this message.
+    var onFail: (@MainActor (String?) -> Void)?
+    /// Text over the picture: reconnecting, a notice, the statistics; nil hides it.
+    var onOverlay: (@MainActor (String?) -> Void)?
+    private var notice: (text: String, until: Date)?
     /// Called when the last item ended and there is nothing next.
     var onFinish: (@MainActor () -> Void)?
 
@@ -37,12 +53,9 @@ final class PlaybackController: NSObject {
         Task {
             let response: StartResponse
             do {
-                response = try await api.startPlayback(itemId, StartRequest(
-                    client: Capabilities.detect(),
-                    startPositionSeconds: startOver ? 0 : nil
-                ))
+                response = try await api.startPlayback(itemId, request(startAt: startOver ? 0 : nil))
             } catch {
-                onFail?()
+                onFail?((error as? ApiError)?.userMessage)
                 return
             }
             guard !closed else {
@@ -53,8 +66,26 @@ final class PlaybackController: NSObject {
         }
     }
 
+    private func request(startAt: Double?) -> StartRequest {
+        StartRequest(
+            client: Capabilities.detect(),
+            startPositionSeconds: startAt,
+            maxHeight: maxHeight,
+            maxBitrateKbps: maxHeight.map { Self.bitrate(forHeight: $0) }
+        )
+    }
+
+    private static func bitrate(forHeight height: Int) -> Int {
+        height >= 1080 ? 8_000 : height >= 720 ? 4_000 : 2_000
+    }
+
     private func play(_ response: StartResponse) {
-        guard let url = api.absolute(response.streamUrl) else { onFail?(); return }
+        guard let url = api.absolute(response.streamUrl) else { onFail?(nil); return }
+        lastSession = response
+        lastPosition = response.positionSeconds ?? 0
+        settledFrom = Date()
+        stallSince = nil
+        startMonitor()
         session = response
         started = false
         clearItemObservers()
@@ -77,8 +108,12 @@ final class PlaybackController: NSObject {
                 self.report("seek")
             }
         })
+        // A stream from the server that breaks is brought back, not given up.
         notes.append(center.addObserver(forName: .AVPlayerItemFailedToPlayToEndTime, object: item, queue: .main) { [weak self] _ in
-            Task { @MainActor in self?.onFail?() }
+            Task { @MainActor in self?.beginReconnect() }
+        })
+        notes.append(center.addObserver(forName: .AVPlayerItemPlaybackStalled, object: item, queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.stalled() }
         })
         player.replaceCurrentItem(with: item)
         startHeartbeat()
@@ -96,7 +131,7 @@ final class PlaybackController: NSObject {
                 begin()
             }
         case .failed:
-            onFail?()
+            if started || lastSession != nil && reconnecting != nil { beginReconnect() } else { onFail?(nil) }
         default:
             break
         }
@@ -110,10 +145,178 @@ final class PlaybackController: NSObject {
     private func statusChanged(_ status: AVPlayer.TimeControlStatus) {
         guard started else { return }
         switch status {
-        case .playing: report("play")
-        case .paused: report("pause")
-        default: break
+        case .playing:
+            stallSince = nil
+            report("play")
+        case .paused:
+            stallSince = nil
+            report("pause")
+        case .waitingToPlayAtSpecifiedRate:
+            if player.reasonForWaitingToPlay == .toMinimizeStalls { stalled() }
+        @unknown default: break
         }
+    }
+
+    // MARK: Getting a broken stream back
+
+    /// The stream broke (network, WireGuard, server restart): start again where it stopped.
+    private func beginReconnect() {
+        guard reconnecting == nil, !closed, let old = session ?? lastSession else { return }
+        let at = max(lastPosition, position)
+        heartbeat?.cancel()
+        report("stop", for: old, position: at)
+        session = nil
+        started = false
+        stallSince = nil
+        stalls.removeAll()
+        player.pause()
+        reconnecting = Task { [weak self] in
+            guard let self else { return }
+            for attempt in 1...Self.reconnectAttempts {
+                self.onOverlay?(L.t("player_reconnecting") + "\n" + L.f("player_reconnect_attempt", attempt, Self.reconnectAttempts))
+                let wait = Self.reconnectDelays[min(attempt - 1, Self.reconnectDelays.count - 1)]
+                try? await Task.sleep(nanoseconds: wait * 1_000_000_000)
+                if Task.isCancelled || self.closed { return }
+                do {
+                    let response = try await self.api.startPlayback(old.itemId, self.request(startAt: at))
+                    self.reconnecting = nil
+                    self.onOverlay?(nil)
+                    self.play(response)
+                    self.showNotice(L.t("player_reconnected"))
+                    return
+                } catch let e as ApiError where e.isTemporary {
+                    continue
+                } catch {
+                    self.reconnecting = nil
+                    self.onFail?((error as? ApiError)?.userMessage)
+                    return
+                }
+            }
+            self.reconnecting = nil
+            self.onFail?(LastFailure.shared.error?.userMessage)
+        }
+    }
+
+    private func stalled() {
+        guard started, stallSince == nil, Date().timeIntervalSince(settledFrom) >= 4 else { return }
+        let now = Date()
+        stallSince = now
+        stalls = stalls.filter { now.timeIntervalSince($0) < 120 } + [now]
+    }
+
+    /// Once a second: keeps the position, acts on stalls, shows the overlay.
+    private func startMonitor() {
+        monitor?.cancel()
+        monitor = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+                guard let self, !self.closed else { return }
+                self.tick()
+            }
+        }
+    }
+
+    private func tick() {
+        if started, player.timeControlStatus == .playing { lastPosition = position }
+        if let since = stallSince, reconnecting == nil {
+            let stalledFor = Date().timeIntervalSince(since)
+            if stalledFor >= 30 {
+                beginReconnect()
+                return
+            }
+            if stalls.count >= 3 || stalledFor >= 8 { lowerQuality() }
+        }
+        guard reconnecting == nil else { return }
+        if let n = notice, n.until > Date() {
+            onOverlay?(n.text)
+        } else if UserDefaults.standard.bool(forKey: Self.statsKey) {
+            onOverlay?(statsText())
+        } else {
+            notice = nil
+            onOverlay?(nil)
+        }
+    }
+
+    private func showNotice(_ text: String) {
+        notice = (text, Date().addingTimeInterval(6))
+        onOverlay?(text)
+    }
+
+    /// One step down (1080p, 720p, 480p) after stalls.
+    private func lowerQuality() {
+        guard let s = session else { return }
+        let current = maxHeight ?? s.sourceHeight ?? 2160
+        guard let next = [1080, 720, 480].first(where: { $0 < current }) else { return }
+        maxHeight = next
+        lowered = true
+        showNotice(L.f("player_quality_lowered", "\(next)p"))
+        let at = position
+        heartbeat?.cancel()
+        report("stop", for: s, position: at)
+        session = nil
+        started = false
+        stallSince = nil
+        stalls.removeAll()
+        Task {
+            guard let response = try? await api.startPlayback(s.itemId, request(startAt: at)) else {
+                beginReconnectAfterFailedRestart(s, at)
+                return
+            }
+            if !closed { play(response) }
+        }
+    }
+
+    private func beginReconnectAfterFailedRestart(_ s: StartResponse, _ at: Double) {
+        lastSession = s
+        lastPosition = at
+        beginReconnect()
+    }
+
+    nonisolated static let statsKey = "player_stats"
+    private static let reconnectDelays: [UInt64] = [1, 2, 4, 8, 15, 30]
+    private static let reconnectAttempts = 14
+
+    /// Playback statistics: what the server sends and how the phone plays it.
+    private func statsText() -> String {
+        var lines = [L.t("stats_title")]
+        if let s = session {
+            let mode: String
+            switch s.mode {
+            case "direct_play": mode = L.t("stats_direct")
+            case "remux": mode = L.t("stats_remux")
+            default: mode = L.t("stats_transcode")
+            }
+            let reasons = (s.reasons ?? []).joined(separator: ", ")
+            lines.append(L.t("stats_mode") + ": " + mode + (reasons.isEmpty ? "" : " (\(reasons))"))
+            if let d = s.delivered {
+                var sent = "\(d.videoCodec ?? "?") \(d.width ?? 0)×\(d.height ?? 0)"
+                if d.toneMapped == true { sent += " · HDR→SDR" }
+                if let a = d.audioCodec { sent += " · \(a)" + (d.audioChannels.map { " \($0) ch" } ?? "") }
+                lines.append(L.t("stats_sent") + ": " + sent)
+            }
+        }
+        let quality = maxHeight.map { "\($0)p" } ?? L.t("quality_original")
+        lines.append(L.t("stats_quality") + ": " + quality + (lowered ? " (\(L.t("stats_lowered")))" : ""))
+        if let item = player.currentItem {
+            let size = item.presentationSize
+            if size.width > 0 { lines.append(L.t("stats_video") + ": \(Int(size.width))×\(Int(size.height))") }
+            if let event = item.accessLog()?.events.last {
+                if event.indicatedBitrate > 0 {
+                    lines.append(L.t("stats_bitrate") + String(format: ": %.1f Mb/s", event.indicatedBitrate / 1e6))
+                }
+                if event.observedBitrate > 0 {
+                    lines.append(L.t("stats_network") + String(format: ": %.1f Mb/s", event.observedBitrate / 1e6))
+                }
+                lines.append(L.t("stats_dropped") + ": \(max(event.numberOfDroppedVideoFrames, 0))")
+            }
+            let buffered = item.loadedTimeRanges.map(\.timeRangeValue).first { $0.containsTime(item.currentTime()) }
+            if let range = buffered {
+                let ahead = CMTimeGetSeconds(CMTimeRangeGetEnd(range)) - CMTimeGetSeconds(item.currentTime())
+                lines.append(L.t("stats_buffer") + String(format: ": %.1f s", max(ahead, 0)))
+            }
+        }
+        lines.append(L.t("stats_stalls") + ": \(stalls.count)")
+        return lines.joined(separator: "\n")
     }
 
     // MARK: Reports
@@ -167,6 +370,11 @@ final class PlaybackController: NSObject {
     /// End of the video: report `ended`, then play the next episode when there is one.
     private func ended() {
         guard let finished = session else { return }
+        // Ended long before the end: the connection broke, the film did not end.
+        if duration > 0, max(lastPosition, position) + 30 < duration {
+            beginReconnect()
+            return
+        }
         report("ended")
         session = nil
         heartbeat?.cancel()
@@ -186,6 +394,8 @@ final class PlaybackController: NSObject {
         guard !closed else { return }
         closed = true
         heartbeat?.cancel()
+        monitor?.cancel()
+        reconnecting?.cancel()
         if session != nil { report("stop") }
         session = nil
         player.pause()
@@ -236,9 +446,33 @@ enum PlayerPresenter {
         vc.modalPresentationStyle = .fullScreen
         // Picture in Picture closes this screen, which ends the playback: off in v0.1.
         vc.allowsPictureInPicturePlayback = false
-        controller.onFail = { [weak vc, weak app] in
+        controller.onFail = { [weak vc, weak app] message in
             vc?.dismiss(animated: true)
-            app?.alert = L.t("player_failed")
+            app?.alert = message ?? L.t("player_failed")
+        }
+        // Reconnecting, notices and the statistics, over the picture.
+        let label = UILabel()
+        label.numberOfLines = 0
+        label.textColor = .white
+        label.font = .systemFont(ofSize: 14, weight: .medium)
+        label.backgroundColor = UIColor(white: 0.08, alpha: 0.85)
+        label.layer.cornerRadius = 10
+        label.layer.masksToBounds = true
+        label.isHidden = true
+        label.translatesAutoresizingMaskIntoConstraints = false
+        if let overlay = vc.contentOverlayView {
+            overlay.addSubview(label)
+            NSLayoutConstraint.activate([
+                label.topAnchor.constraint(equalTo: overlay.safeAreaLayoutGuide.topAnchor, constant: 56),
+                label.leadingAnchor.constraint(equalTo: overlay.safeAreaLayoutGuide.leadingAnchor, constant: 16),
+                label.trailingAnchor.constraint(lessThanOrEqualTo: overlay.safeAreaLayoutGuide.trailingAnchor, constant: -16),
+            ])
+        }
+        controller.onOverlay = { [weak label] text in
+            guard let label else { return }
+            label.isHidden = text == nil
+            // Padding inside the box.
+            label.text = text.map { "\n  " + $0.replacingOccurrences(of: "\n", with: "  \n  ") + "  \n" }
         }
         controller.onFinish = { [weak vc] in vc?.dismiss(animated: true) }
         top.present(vc, animated: true)

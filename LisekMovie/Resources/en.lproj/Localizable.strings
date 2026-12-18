@@ -117,3 +117,33 @@
 "dev_notice_bar" = "LisekMovie is still in active development and bugs can happen. Thanks for your patience and for reporting problems!";
 "about_dev_notice" = "LisekMovie is still in active development, so bugs can happen. If something does not work, use \"Report a problem\" above or tell your server's administrator.";
 "dev_notice_ok" = "Got it";
+
+/* 0.5.0: connection, reconnect, statistics */
+"error_no_network" = "This phone has no network. Check Wi-Fi or mobile data.";
+"error_name_not_found" = "The server's address cannot be found. Check the internet and the spelling.";
+"error_server_stopped" = "The server computer answers, but LisekMovie is not running on it (stopped or starting).";
+"error_no_answer" = "The server does not answer. Away from home turn on WireGuard; at home check that the server is on.";
+"error_server_busy" = "The server is busy: too many people are watching with conversion. Try again shortly.";
+"error_server_failure" = "Server error. Try again later.";
+"auto_retry" = "I will try again by myself in a few seconds.";
+"player_reconnecting" = "Lost the connection to the server. Reconnecting…";
+"player_reconnect_attempt" = "Attempt %ld of %ld";
+"player_reconnected" = "Connection is back, playback continues.";
+"player_quality_lowered" = "Slow connection: quality lowered to %@.";
+"quality_original" = "Original";
+"stats_title" = "Playback statistics";
+"stats_mode" = "Mode";
+"stats_direct" = "Direct play";
+"stats_remux" = "Remux";
+"stats_transcode" = "Transcoding";
+"stats_sent" = "Server sends";
+"stats_quality" = "Quality";
+"stats_lowered" = "lowered automatically";
+"stats_video" = "Video";
+"stats_bitrate" = "Bitrate";
+"stats_network" = "Network";
+"stats_dropped" = "Dropped frames";
+"stats_buffer" = "Buffer";
+"stats_stalls" = "Stalls (2 min)";
+"settings_stats" = "Playback statistics";
+"settings_stats_footer" = "Shows mode, quality, bitrate, buffer and stalls over the video.";

@@ -247,6 +247,19 @@ struct StartResponse: Decodable {
     var durationSeconds: Double?
     var mode: String?
     var hls: Bool?
+    var reasons: [String]?
+    var sourceHeight: Int?
+    var delivered: DeliveredStreams?
+}
+
+/// What the server actually sends (statistics).
+struct DeliveredStreams: Decodable {
+    var videoCodec: String?
+    var width: Int?
+    var height: Int?
+    var toneMapped: Bool?
+    var audioCodec: String?
+    var audioChannels: Int?
 }
 
 struct PlaybackProgress: Encodable {
