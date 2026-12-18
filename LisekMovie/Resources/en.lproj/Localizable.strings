@@ -112,3 +112,8 @@
 "report_rate_limited" = "Many reports were sent already. Try again later.";
 "report_unreachable" = "The server cannot be reached. Your text is kept: try again later.";
 "report_failed" = "The report could not be sent. Try again later.";
+
+/* Still in development notice (Home card, Settings) */
+"dev_notice_bar" = "LisekMovie is still in active development and bugs can happen. Thanks for your patience and for reporting problems!";
+"about_dev_notice" = "LisekMovie is still in active development, so bugs can happen. If something does not work, use \"Report a problem\" above or tell your server's administrator.";
+"dev_notice_ok" = "Got it";

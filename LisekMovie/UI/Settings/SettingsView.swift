@@ -49,6 +49,8 @@ struct SettingsView: View {
 
             Section {
                 row(L.t("app_version"), version)
+            } footer: {
+                Text(L.t("about_dev_notice")).foregroundColor(Theme.gold)
             }
             .listRowBackground(Theme.surface)
         }

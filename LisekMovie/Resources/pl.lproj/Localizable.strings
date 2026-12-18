@@ -112,3 +112,8 @@
 "report_rate_limited" = "Wysłano już dużo zgłoszeń. Spróbuj ponownie później.";
 "report_unreachable" = "Brak połączenia z serwerem. Tekst został zachowany: spróbuj ponownie później.";
 "report_failed" = "Nie udało się wysłać zgłoszenia. Spróbuj ponownie później.";
+
+/* Still in development notice (Home card, Settings) */
+"dev_notice_bar" = "LisekMovie jest wciąż rozwijany i mogą zdarzać się błędy. Dziękujemy za cierpliwość i zgłaszanie problemów!";
+"about_dev_notice" = "LisekMovie jest wciąż rozwijany, więc mogą zdarzać się błędy. Jeśli coś nie działa, zgłoś to przez „Zgłoś problem” wyżej albo daj znać administratorowi serwera.";
+"dev_notice_ok" = "Rozumiem";

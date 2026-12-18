@@ -6,6 +6,8 @@ struct HomeView: View {
     @State private var feed: HomeFeed?
     @State private var continueWatching: [WatchState] = []
     @State private var failed = false
+    /// The "still in development" card was closed (shown once, until then).
+    @AppStorage("dev_notice_dismissed") private var devNoticeDismissed = false
 
     var body: some View {
         Group {
@@ -44,12 +46,35 @@ struct HomeView: View {
         }
     }
 
+    /// Tells the user the app is still in active development and bugs can
+    /// happen; Settings keeps the same note under the version.
+    private var devNotice: some View {
+        HStack(alignment: .center, spacing: 12) {
+            Text(L.t("dev_notice_bar"))
+                .font(.subheadline)
+                .foregroundColor(Theme.gold)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Button(L.t("dev_notice_ok")) { devNoticeDismissed = true }
+                .font(.subheadline.weight(.semibold))
+                .foregroundColor(Theme.textPrimary)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .background(Theme.surface)
+        .overlay(RoundedRectangle(cornerRadius: Theme.radius).stroke(Theme.border))
+        .clipShape(RoundedRectangle(cornerRadius: Theme.radius))
+        .padding(.horizontal, 16)
+    }
+
     private func content(_ feed: HomeFeed) -> some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 26) {
                 if !feed.slides.isEmpty {
                     HeroView(items: feed.slides)
                         .id(feed.slides.map(\.id))
+                }
+                if !devNoticeDismissed {
+                    devNotice
                 }
                 if !continueWatching.isEmpty {
                     MediaRow(title: L.t("row_continue")) {

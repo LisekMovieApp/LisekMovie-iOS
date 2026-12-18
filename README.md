@@ -29,6 +29,10 @@
 
 ---
 
+> [!NOTE]
+> **Still in active development.** LisekMovie for iPhone is a work in progress: things change between versions and bugs can happen.
+> If something does not work, use **Settings → Report a problem** in the app (on servers that accept reports) or [open an issue](https://github.com/LisekMovieApp/LisekMovie-iOS/issues).
+
 Thin client for a self-hosted [LisekMovie](https://github.com/LisekMovieApp/LisekMovie-app)
 server. The server is the only source of data; the app stores only the saved servers and
 one session token per server (in the Keychain).
@@ -82,7 +86,7 @@ signing in CI will then use repository secrets (certificate and profile), never 
 ## Releases
 
 Bump `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION` in `project.yml`, add
-`docs/releases/vX.Y.Z.md`, push, then push tag `vX.Y.Z`. The **Release** workflow attaches the
+`docs/releases/vX.Y.Z.md` (ending with the "still in active development" note, as in the earlier files), push, then push tag `vX.Y.Z`. The **Release** workflow attaches the
 unsigned `.ipa` and `SHA256SUMS` to a GitHub release.
 
 ## Layout
