@@ -33,9 +33,9 @@
 > **Still in active development.** LisekMovie for iPhone is a work in progress: things change between versions and bugs can happen.
 > If something does not work, use **Settings → Report a problem** in the app (on servers that accept reports) or [open an issue](https://github.com/LisekMovieApp/LisekMovie-iOS/issues).
 >
-> **Least supported client for now.** The iPhone app gets mostly visual updates for the time being.
-> New features land first on [Desktop](https://github.com/LisekMovieApp/LisekMovie-Desktop) and [Android](https://github.com/LisekMovieApp/LisekMovie-Android):
-> testing on iOS needs a real iPhone and a paid Apple Developer account, so changes here come slower.
+> **Testing on iPhone is harder.** Changes in the iPhone app are tested less easily than on the other platforms:
+> it needs a real iPhone and a paid Apple Developer account, so a bug can sometimes get through here more easily than on
+> [Desktop](https://github.com/LisekMovieApp/LisekMovie-Desktop) or [Android](https://github.com/LisekMovieApp/LisekMovie-Android).
 
 Thin client for a self-hosted [LisekMovie](https://github.com/LisekMovieApp/LisekMovie-app)
 server. The server is the only source of data; the app stores only the saved servers and
