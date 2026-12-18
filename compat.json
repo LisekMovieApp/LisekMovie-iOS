@@ -1,0 +1,17 @@
+{
+  "_about": "What this app needs from a LisekMovie server. Read by the LisekMovie Panel (compatibility table). Keep it in sync when the app starts or stops using a server feature.",
+  "app": "LisekMovie iOS",
+  "server": {
+    "min_version": "1.0.0-beta",
+    "api_levels": [
+      0,
+      1
+    ]
+  },
+  "features": {
+    "bug_reports": {
+      "required": false,
+      "what": "Settings > Report a problem."
+    }
+  }
+}
