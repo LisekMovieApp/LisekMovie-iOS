@@ -148,6 +148,7 @@ private struct HeroView: View {
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @State private var index = 0
     @State private var paused = false
+    @Environment(\.displayScale) private var scale
     @State private var logo: UIImage?
     private var item: MediaItem { items[index] }
     private var rotating: Bool { items.count > 1 && !paused && !reduceMotion && !voiceOver && phase == .active }
@@ -230,7 +231,8 @@ private struct HeroView: View {
         .task(id: item.id) {
             logo = nil
             guard let url = app.api.absolute(item.logoUrl) else { return }
-            let image = await ImageCache.shared.image(url, api: app.api)
+            let target = ArtworkTarget(size: CGSize(width: 280, height: 84), scale: scale, fill: false)
+            let image = await app.api.artwork(url, target: target)
             if !Task.isCancelled { logo = image }
         }
     }

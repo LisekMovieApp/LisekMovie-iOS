@@ -38,7 +38,12 @@ final class ApiClient {
     let info: ClientInfo
     let urlSession: URLSession
     /// The current session; set by AppModel on the main thread.
-    var session: Session?
+    var session: Session? {
+        didSet {
+            if oldValue != session { artworkCache = ImageCache() }
+        }
+    }
+    private(set) var artworkCache = ImageCache()
     /// Called (on the main thread) when a signed-in call answers 401.
     var onUnauthorized: (@MainActor () -> Void)?
 
@@ -169,16 +174,6 @@ final class ApiClient {
         guard let token = session?.token else { return nil }
         return "LisekMovie Client=\"\(safe(info.client))\", Device=\"\(safe(info.device))\", " +
             "DeviceId=\"\(safe(info.deviceId))\", Version=\"\(safe(info.version))\", Token=\"\(token)\""
-    }
-
-    /// Image bytes of a server path, with the session header (posters need it).
-    func imageData(_ url: URL) async throws -> Data {
-        var request = URLRequest(url: url)
-        if let auth = authorization { request.setValue(auth, forHTTPHeaderField: "Authorization") }
-        let (data, response) = try await urlSession.data(for: request)
-        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        guard (200..<300).contains(status) else { throw ApiError(status: status) }
-        return data
     }
 
     // MARK: Bug reports

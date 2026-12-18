@@ -1,53 +1,136 @@
 import SwiftUI
 import UIKit
+import ImageIO
 
-/// Posters and backdrops need the session header, so AsyncImage cannot load them.
-actor ImageCache {
-    static let shared = ImageCache()
+/// Round up in physical pixels so small layout changes reuse a thumbnail.
+struct ArtworkTarget: Hashable {
+    let width: Int
+    let height: Int
+    let fill: Bool
 
-    private let memory = NSCache<NSURL, UIImage>()
-    private var running: [URL: Task<UIImage?, Never>] = [:]
-
-    init() { memory.countLimit = 300 }
-
-    func image(_ url: URL, api: ApiClient) async -> UIImage? {
-        if let hit = memory.object(forKey: url as NSURL) { return hit }
-        if let task = running[url] { return await task.value }
-        let task = Task<UIImage?, Never> {
-            guard let data = try? await api.imageData(url) else { return nil }
-            return UIImage(data: data)?.preparingForDisplay() ?? UIImage(data: data)
+    init(size: CGSize, scale: CGFloat, fill: Bool) {
+        func pixels(_ points: CGFloat) -> Int {
+            guard points.isFinite, points > 0 else { return 0 }
+            return Int(ceil(min(4096, points * scale) / 32)) * 32
         }
-        running[url] = task
-        let result = await task.value
-        running[url] = nil
-        if let result { memory.setObject(result, forKey: url as NSURL) }
-        return result
+        width = pixels(size.width)
+        height = pixels(size.height)
+        self.fill = fill
+    }
+
+    /// ImageIO takes the longer edge. Fill must cover both axes, including
+    /// a wide backdrop displayed in a tall phone banner.
+    func longestEdge(sourceWidth: Int, sourceHeight: Int) -> Int {
+        let x = Double(width) / Double(sourceWidth)
+        let y = Double(height) / Double(sourceHeight)
+        let factor = min(1, fill ? max(x, y) : min(x, y))
+        return Int(min(4096, ceil(Double(max(sourceWidth, sourceHeight)) * factor)))
     }
 }
 
-/// An image from the server; a dark placeholder while it loads or when it has none.
+/// One cache per signed-in session. Downloads for different target sizes
+/// share the same bytes. Only the small decoded images survive in NSCache.
+actor ImageCache {
+    private let memory = NSCache<NSString, UIImage>()
+    private var running: [URL: Task<Data?, Never>] = [:]
+
+    init() {
+        memory.countLimit = 300
+        memory.totalCostLimit = ProcessInfo.processInfo.physicalMemory <= 4_294_967_296
+            ? 48 * 1024 * 1024 : 96 * 1024 * 1024
+    }
+
+    func image(_ request: URLRequest, session: URLSession, target: ArtworkTarget) async -> UIImage? {
+        guard let url = request.url, target.width > 0, target.height > 0, !Task.isCancelled else { return nil }
+        let key = "\(target.width)x\(target.height)-\(target.fill)-\(url.absoluteString)" as NSString
+        if let hit = memory.object(forKey: key) { return hit }
+        let bytes: Data?
+        if let task = running[url] {
+            bytes = await task.value
+        } else {
+            let task = Task<Data?, Never> {
+                guard let (data, response) = try? await session.data(for: request),
+                      let http = response as? HTTPURLResponse,
+                      (200..<300).contains(http.statusCode) else { return nil }
+                return data
+            }
+            running[url] = task
+            bytes = await task.value
+            running[url] = nil
+        }
+        guard !Task.isCancelled, let bytes else { return nil }
+        // Another waiter may already have decoded the same size during await.
+        if let hit = memory.object(forKey: key) { return hit }
+        guard let cg = Self.thumbnail(bytes, target: target) else { return nil }
+        let result = UIImage(cgImage: cg)
+        memory.setObject(result, forKey: key, cost: cg.bytesPerRow * cg.height)
+        return result
+    }
+
+    private static func thumbnail(_ data: Data, target: ArtworkTarget) -> CGImage? {
+        let sourceOptions = [kCGImageSourceShouldCache: false] as CFDictionary
+        guard let source = CGImageSourceCreateWithData(data as CFData, sourceOptions),
+              let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let w = props[kCGImagePropertyPixelWidth] as? Int,
+              let h = props[kCGImagePropertyPixelHeight] as? Int, w > 0, h > 0 else { return nil }
+        let rotated = (5...8).contains(props[kCGImagePropertyOrientation] as? Int ?? 1)
+        let maxEdge = target.longestEdge(sourceWidth: rotated ? h : w, sourceHeight: rotated ? w : h)
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxEdge,
+            kCGImageSourceShouldCacheImmediately: true
+        ]
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+    }
+}
+
+extension ApiClient {
+    @MainActor
+    func artwork(_ url: URL, target: ArtworkTarget) async -> UIImage? {
+        var request = URLRequest(url: url)
+        if let auth = authorization { request.setValue(auth, forHTTPHeaderField: "Authorization") }
+        let cache = artworkCache
+        let image = await cache.image(request, session: urlSession, target: target)
+        return cache === artworkCache && !Task.isCancelled ? image : nil
+    }
+}
+
+private struct ArtworkKey: Hashable {
+    let url: URL?
+    let target: ArtworkTarget
+    let cache: ObjectIdentifier
+}
+
 struct RemoteImage: View {
     @EnvironmentObject private var app: AppModel
+    @Environment(\.displayScale) private var scale
     let path: String?
     var contentMode: ContentMode = .fill
-
     @State private var image: UIImage?
 
     var body: some View {
-        ZStack {
-            Theme.surface
-            if let image {
-                Image(uiImage: image)
-                    .resizable()
-                    .aspectRatio(contentMode: contentMode)
-                    .transition(.opacity)
+        GeometryReader { geo in
+            let target = ArtworkTarget(size: geo.size, scale: scale, fill: contentMode == .fill)
+            let key = ArtworkKey(url: app.api.absolute(path), target: target, cache: ObjectIdentifier(app.api.artworkCache))
+            ZStack {
+                Theme.surface
+                if let image {
+                    Image(uiImage: image)
+                        .resizable()
+                        .aspectRatio(contentMode: contentMode)
+                        .transition(.opacity)
+                }
             }
-        }
-        .task(id: path) {
-            image = nil
-            guard let url = app.api.absolute(path) else { return }
-            let loaded = await ImageCache.shared.image(url, api: app.api)
-            withAnimation(.easeOut(duration: 0.15)) { image = loaded }
+            .frame(width: geo.size.width, height: geo.size.height)
+            .clipped()
+            .task(id: key) {
+                image = nil
+                guard let url = key.url else { return }
+                let loaded = await app.api.artwork(url, target: target)
+                guard !Task.isCancelled else { return }
+                withAnimation(.easeOut(duration: 0.15)) { image = loaded }
+            }
         }
     }
 }
