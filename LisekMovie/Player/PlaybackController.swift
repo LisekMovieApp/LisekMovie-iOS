@@ -45,7 +45,10 @@ final class PlaybackController: NSObject {
         player.allowsExternalPlayback = true
         observations.append(player.observe(\.timeControlStatus, options: [.new]) { [weak self] p, _ in
             let status = p.timeControlStatus
-            Task { @MainActor in self?.statusChanged(status) }
+            Task { @MainActor in
+                guard let self, self.player.timeControlStatus == status else { return }
+                self.statusChanged(status)
+            }
         })
     }
 
@@ -96,24 +99,39 @@ final class PlaybackController: NSObject {
 
         observations.append(item.observe(\.status, options: [.new]) { [weak self] item, _ in
             let status = item.status
-            Task { @MainActor in self?.itemStatusChanged(status, resumeAt: resumeAt) }
+            Task { @MainActor in
+                guard let self, self.player.currentItem === item, !self.closed else { return }
+                self.itemStatusChanged(status, resumeAt: resumeAt)
+            }
         })
         let center = NotificationCenter.default
         notes.append(center.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: .main) { [weak self] _ in
-            Task { @MainActor in self?.ended() }
+            Task { @MainActor in
+                guard let self, self.player.currentItem === item, !self.closed else { return }
+                self.ended()
+            }
         })
         notes.append(center.addObserver(forName: AVPlayerItem.timeJumpedNotification, object: item, queue: .main) { [weak self] _ in
             Task { @MainActor in
-                guard let self, self.started else { return }
+                guard let self, self.started, self.player.currentItem === item, !self.closed else { return }
+                self.lastPosition = self.position
+                self.settledFrom = Date()
+                self.stallSince = nil
                 self.report("seek")
             }
         })
         // A stream from the server that breaks is brought back, not given up.
         notes.append(center.addObserver(forName: .AVPlayerItemFailedToPlayToEndTime, object: item, queue: .main) { [weak self] _ in
-            Task { @MainActor in self?.beginReconnect() }
+            Task { @MainActor in
+                guard let self, self.player.currentItem === item, self.session != nil, !self.closed else { return }
+                self.beginReconnect()
+            }
         })
         notes.append(center.addObserver(forName: .AVPlayerItemPlaybackStalled, object: item, queue: .main) { [weak self] _ in
-            Task { @MainActor in self?.stalled() }
+            Task { @MainActor in
+                guard let self, self.player.currentItem === item, !self.closed else { return }
+                self.stalled()
+            }
         })
         heartbeat?.cancel()
         player.replaceCurrentItem(with: item)
@@ -124,8 +142,14 @@ final class PlaybackController: NSObject {
         case .readyToPlay:
             guard !started else { return }
             if resumeAt > 1 {
+                let item = player.currentItem
+                // An interrupted seek (completed == false) still starts playback:
+                // nothing else would, and the viewer would wait for the watchdog.
                 player.seek(to: CMTime(seconds: resumeAt, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
-                    Task { @MainActor in self?.begin() }
+                    Task { @MainActor in
+                        guard let self, self.player.currentItem === item else { return }
+                        self.begin()
+                    }
                 }
             } else {
                 begin()
@@ -138,6 +162,7 @@ final class PlaybackController: NSObject {
     }
 
     private func begin() {
+        guard !closed, session != nil else { return }
         started = true
         player.play()
     }
@@ -184,6 +209,10 @@ final class PlaybackController: NSObject {
                 if Task.isCancelled || self.closed { return }
                 do {
                     let response = try await self.api.startPlayback(old.itemId, self.request(startAt: at))
+                    guard !Task.isCancelled, !self.closed else {
+                        self.report("stop", for: response, position: response.positionSeconds ?? at)
+                        return
+                    }
                     self.reconnecting = nil
                     self.onOverlay?(nil)
                     self.play(response)
@@ -231,6 +260,12 @@ final class PlaybackController: NSObject {
 
     private func tick() {
         if started, player.timeControlStatus == .playing { lastPosition = position }
+        if started, player.timeControlStatus == .waitingToPlayAtSpecifiedRate { stalled() }
+        if !started, session != nil, reconnecting == nil, Date().timeIntervalSince(settledFrom) >= 30 {
+            beginReconnect()
+            return
+        }
+        stalls = stalls.filter { Date().timeIntervalSince($0) < 120 }
         if let since = stallSince, reconnecting == nil {
             let stalledFor = Date().timeIntervalSince(since)
             if stalledFor >= 30 {
@@ -272,10 +307,10 @@ final class PlaybackController: NSObject {
         stalls.removeAll()
         Task {
             guard let response = try? await api.startPlayback(s.itemId, request(startAt: at)) else {
-                beginReconnectAfterFailedRestart(s, at)
+                if !closed { beginReconnectAfterFailedRestart(s, at) }
                 return
             }
-            if !closed { play(response) }
+            if !closed { play(response) } else { report("stop", for: response, position: response.positionSeconds ?? at) }
         }
     }
 
@@ -384,7 +419,8 @@ final class PlaybackController: NSObject {
     private func ended() {
         guard let finished = session else { return }
         // Ended long before the end: the connection broke, the film did not end.
-        if duration > 0, max(lastPosition, position) + 30 < duration {
+        let expectedDuration = finished.durationSeconds.flatMap { $0 > 0 ? $0 : nil } ?? duration
+        if expectedDuration > 0, max(lastPosition, position) + 30 < expectedDuration {
             beginReconnect()
             return
         }
