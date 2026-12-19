@@ -115,8 +115,8 @@ final class PlaybackController: NSObject {
         notes.append(center.addObserver(forName: .AVPlayerItemPlaybackStalled, object: item, queue: .main) { [weak self] _ in
             Task { @MainActor in self?.stalled() }
         })
+        heartbeat?.cancel()
         player.replaceCurrentItem(with: item)
-        startHeartbeat()
     }
 
     private func itemStatusChanged(_ status: AVPlayerItem.Status, resumeAt: Double) {
@@ -143,15 +143,20 @@ final class PlaybackController: NSObject {
     }
 
     private func statusChanged(_ status: AVPlayer.TimeControlStatus) {
-        guard started else { return }
+        guard started, !closed, session != nil else { return }
         switch status {
         case .playing:
             stallSince = nil
             report("play")
+            startHeartbeat()
+            if monitor == nil { startMonitor() }
         case .paused:
+            heartbeat?.cancel()
             stallSince = nil
             report("pause")
         case .waitingToPlayAtSpecifiedRate:
+            heartbeat?.cancel()
+            if monitor == nil { startMonitor() }
             if player.reasonForWaitingToPlay == .toMinimizeStalls { stalled() }
         @unknown default: break
         }
@@ -210,8 +215,16 @@ final class PlaybackController: NSObject {
         monitor = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 1_000_000_000)
-                guard let self, !self.closed else { return }
+                guard let self, !self.closed, !Task.isCancelled else { return }
                 self.tick()
+                // Resume on the next player state change. Keep the timer for
+                // statistics, a fading notice or a pending recovery.
+                if self.started && self.player.timeControlStatus == .paused &&
+                    self.reconnecting == nil && self.notice == nil && self.stallSince == nil &&
+                    !UserDefaults.standard.bool(forKey: Self.statsKey) {
+                    self.monitor = nil
+                    return
+                }
             }
         }
     }
@@ -470,6 +483,7 @@ enum PlayerPresenter {
         }
         controller.onOverlay = { [weak label] text in
             guard let label else { return }
+            if text == nil && label.isHidden { return }
             label.isHidden = text == nil
             // Padding inside the box.
             label.text = text.map { "\n  " + $0.replacingOccurrences(of: "\n", with: "  \n  ") + "  \n" }

@@ -1,4 +1,5 @@
 import AVFoundation
+import UIKit
 import SwiftUI
 
 @main
@@ -33,6 +34,10 @@ struct RootView: View {
             }
         }
         .id(app.language + (app.session?.server.id ?? "-"))
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in
+            let cache = app.api.artworkCache
+            Task { await cache.trimMemory() }
+        }
         .alert(app.alert ?? "", isPresented: Binding(get: { app.alert != nil }, set: { if !$0 { app.alert = nil } })) {
             Button("OK", role: .cancel) {}
         }

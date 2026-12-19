@@ -54,6 +54,7 @@ struct LibraryView: View {
     let library: Library
 
     @State private var items: [MediaItem] = []
+    @State private var seenIDs: Set<String> = []
     @State private var page = 0
     @State private var hasMore = true
     @State private var loading = false
@@ -120,6 +121,7 @@ struct LibraryView: View {
     private func reload() async {
         generation += 1
         items = []
+        seenIDs.removeAll(keepingCapacity: false)
         page = 0
         hasMore = true
         failed = false
@@ -135,8 +137,8 @@ struct LibraryView: View {
             let next = page + 1
             let result = try await app.api.libraryItems(library.id, page: next, pageSize: pageSize, sort: sort, query: query)
             guard gen == generation else { return }
-            let known = Set(items.map(\.id))
-            items += (result.items ?? []).filter { !known.contains($0.id) }
+            let additions = (result.items ?? []).filter { seenIDs.insert($0.id).inserted }
+            items.append(contentsOf: additions)
             page = next
             hasMore = result.hasMore && !(result.items ?? []).isEmpty
             loading = false

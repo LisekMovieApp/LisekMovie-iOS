@@ -6,6 +6,8 @@ struct HomeView: View {
     @State private var feed: HomeFeed?
     @State private var continueWatching: [WatchState] = []
     @State private var failed = false
+    @State private var requestedRefresh = 0
+    @State private var finishedRefresh: Int?
     /// The "still in development" card was closed (shown once, until then).
     @AppStorage("dev_notice_dismissed") private var devNoticeDismissed = false
 
@@ -24,25 +26,34 @@ struct HomeView: View {
             ToolbarItem(placement: .principal) { Logo(height: 26) }
         }
         .navigationBarTitleDisplayMode(.inline)
-        .task { if feed == nil { await load() } }
-        .onReceive(NotificationCenter.default.publisher(for: .lisekPlaybackEnded)) { _ in
-            Task {
-                try? await Task.sleep(nanoseconds: 800_000_000)
-                await load()
+        .task(id: requestedRefresh) {
+            let revision = requestedRefresh
+            guard feed == nil || revision != finishedRefresh else { return }
+            if revision != 0 && revision != finishedRefresh {
+                do { try await Task.sleep(nanoseconds: 800_000_000) } catch { return }
             }
+            await load()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .lisekPlaybackEnded)) { _ in
+            requestedRefresh &+= 1
         }
     }
 
     private func load() async {
+        let revision = requestedRefresh
         failed = false
         async let home = app.api.home()
         async let list = app.api.watchList()
         do {
             let loaded = try await home
-            continueWatching = ((try? await list) ?? []).filter(\.inProgress)
+            guard !Task.isCancelled, revision == requestedRefresh else { return }
             feed = loaded
+            let states = try? await list
+            guard !Task.isCancelled, revision == requestedRefresh else { return }
+            if let states { continueWatching = states.filter(\.inProgress) }
+            finishedRefresh = revision
         } catch {
-            if feed == nil { failed = true }
+            if !Task.isCancelled && feed == nil { failed = true }
         }
     }
 

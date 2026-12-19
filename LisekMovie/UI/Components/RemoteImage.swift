@@ -32,7 +32,24 @@ struct ArtworkTarget: Hashable {
 /// share the same bytes. Only the small decoded images survive in NSCache.
 actor ImageCache {
     private let memory = NSCache<NSString, UIImage>()
-    private var running: [URL: Task<Data?, Never>] = [:]
+    private struct Download {
+        let task: Task<Data?, Never>
+        var readers: Set<UUID>
+    }
+    private var running: [URL: Download] = [:]
+    private var memoryGeneration = 0
+
+    func trimMemory() {
+        memoryGeneration &+= 1
+        memory.removeAllObjects()
+    }
+
+    private func release(_ reader: UUID, for url: URL) {
+        guard running[url]?.readers.remove(reader) != nil else { return }
+        if running[url]?.readers.isEmpty == true {
+            running.removeValue(forKey: url)?.task.cancel()
+        }
+    }
 
     init() {
         memory.countLimit = 300
@@ -44,26 +61,36 @@ actor ImageCache {
         guard let url = request.url, target.width > 0, target.height > 0, !Task.isCancelled else { return nil }
         let key = "\(target.width)x\(target.height)-\(target.fill)-\(url.absoluteString)" as NSString
         if let hit = memory.object(forKey: key) { return hit }
-        let bytes: Data?
-        if let task = running[url] {
-            bytes = await task.value
+        let generation = memoryGeneration
+        let reader = UUID()
+        let task: Task<Data?, Never>
+        if let current = running[url] {
+            task = current.task
+            running[url]?.readers.insert(reader)
         } else {
-            let task = Task<Data?, Never> {
+            task = Task<Data?, Never> {
                 guard let (data, response) = try? await session.data(for: request),
                       let http = response as? HTTPURLResponse,
                       (200..<300).contains(http.statusCode) else { return nil }
                 return data
             }
-            running[url] = task
-            bytes = await task.value
-            running[url] = nil
+            running[url] = Download(task: task, readers: [reader])
         }
+        // Scrolling one cell away must not stop another cell using the same URL.
+        let bytes = await withTaskCancellationHandler(operation: {
+            await task.value
+        }, onCancel: {
+            Task { await self.release(reader, for: url) }
+        })
+        release(reader, for: url)
         guard !Task.isCancelled, let bytes else { return nil }
         // Another waiter may already have decoded the same size during await.
         if let hit = memory.object(forKey: key) { return hit }
         guard let cg = Self.thumbnail(bytes, target: target) else { return nil }
         let result = UIImage(cgImage: cg)
-        memory.setObject(result, forKey: key, cost: cg.bytesPerRow * cg.height)
+        if generation == memoryGeneration && !Task.isCancelled {
+            memory.setObject(result, forKey: key, cost: cg.bytesPerRow * cg.height)
+        }
         return result
     }
 
