@@ -20,6 +20,8 @@ struct FileChip: View {
             .font(.caption2.weight(.bold))
             .foregroundColor(color)
             .lineLimit(1)
+            // "Zreuploadowano" is a little wider than a poster of the grid.
+            .minimumScaleFactor(0.7)
             .padding(.horizontal, 6)
             .padding(.vertical, 3)
             .background(Color.black.opacity(0.8))

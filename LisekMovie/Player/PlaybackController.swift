@@ -491,7 +491,7 @@ enum PlayerPresenter {
             playback.onItem = { [weak previews] in previews?.load($0) }
             vc = VideoViewController(playback, previews: previews)
         }
-        let close = { @MainActor [weak vc] in
+        let close = { @MainActor [weak vc] () -> Void in
             if let vc = vc as? VideoViewController { vc.finish() } else { vc?.dismiss(animated: true) }
         }
         playback.onFail = { [weak app] message in
