@@ -156,8 +156,18 @@ struct Library: Decodable, Identifiable, Hashable {
     var name: String?
     var libraryType: String?
 
-    /// Films and series: the only kinds this version shows.
-    var isVideo: Bool { libraryType == "movies" || libraryType == "tv_shows" }
+    enum Kind { case video, music, audiobooks, ebooks }
+
+    /// Nil: a kind this version does not know.
+    var kind: Kind? {
+        switch libraryType {
+        case "movies"?, "tv_shows"?: return .video
+        case "music"?: return .music
+        case "audiobooks"?: return .audiobooks
+        case "ebooks"?: return .ebooks
+        default: return nil
+        }
+    }
 }
 
 struct LibraryPage: Decodable {

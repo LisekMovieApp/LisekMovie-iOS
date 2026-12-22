@@ -340,7 +340,7 @@ final class ApiClient {
         return Self.join(base, path)
     }
 
-    private func authorization(_ token: String) -> String {
+    func authorization(_ token: String) -> String {
         "LisekMovie Client=\"\(safe(info.client))\", Device=\"\(safe(info.device))\", " +
             "DeviceId=\"\(safe(info.deviceId))\", Version=\"\(safe(info.version))\", Token=\"\(token)\""
     }
@@ -368,11 +368,11 @@ final class ApiClient {
 
     // MARK: Plumbing
 
-    private func get<T: Decodable>(_ path: String) async throws -> T {
+    func get<T: Decodable>(_ path: String) async throws -> T {
         try decode(try await send("GET", path))
     }
 
-    private func send(
+    func send(
         _ method: String,
         _ path: String,
         body: Data? = nil,
@@ -417,7 +417,7 @@ final class ApiClient {
     /// The answer to `request` sent with the session header. When the server refuses
     /// the token as expired, renews the session and sends the request once more.
     /// Throws `ApiError` when there is no answer.
-    private func signed(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+    func signed(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
         guard var current = session else { throw ApiError(status: 401, code: "missing_token") }
         func send(_ token: String) async throws -> (Data, HTTPURLResponse) {
             var request = request
@@ -434,6 +434,12 @@ final class ApiClient {
         case .failed(let error): throw error
         case .refused: return first
         }
+    }
+
+    /// Whether the session's token is about to expire.
+    func endsSoon() async -> Bool {
+        guard let token = session?.token else { return false }
+        return await renewer.endsSoon(token)
     }
 
     /// Renews the session; the current one goes on with the new token.
@@ -475,7 +481,7 @@ final class ApiClient {
         return ApiError(status: response.statusCode, code: body?.errorCode, retryAfter: wait.flatMap { $0 > 0 ? $0 : nil })
     }
 
-    private func decode<T: Decodable>(_ data: Data) throws -> T { try Self.decode(data) }
+    func decode<T: Decodable>(_ data: Data) throws -> T { try Self.decode(data) }
 
     private static func decode<T: Decodable>(_ data: Data) throws -> T {
         let input = data.isEmpty ? Data("null".utf8) : data
@@ -487,7 +493,7 @@ final class ApiClient {
         }
     }
 
-    private func encode<T: Encodable>(_ value: T) throws -> Data {
+    func encode<T: Encodable>(_ value: T) throws -> Data {
         try Self.encoder.encode(value)
     }
 
@@ -507,7 +513,7 @@ final class ApiClient {
     }()
 
     /// One path segment or query value, percent-encoded.
-    private func seg(_ value: String) -> String {
+    func seg(_ value: String) -> String {
         value.addingPercentEncoding(withAllowedCharacters: Self.segmentAllowed) ?? value
     }
 

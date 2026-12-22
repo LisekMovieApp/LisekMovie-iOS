@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The account's film and series libraries.
+/// The account's libraries of all kinds.
 struct LibrariesView: View {
     @EnvironmentObject private var app: AppModel
     @State private var libraries: [Library]?
@@ -15,7 +15,7 @@ struct LibrariesView: View {
                     List(libraries) { library in
                         NavigationLink(value: Route.library(library)) {
                             HStack(spacing: 14) {
-                                Image(systemName: library.libraryType == "tv_shows" ? "tv" : "film")
+                                Image(systemName: icon(library))
                                     .foregroundColor(Theme.gold)
                                     .frame(width: 28)
                                 Text(library.name ?? "").foregroundColor(Theme.textPrimary)
@@ -38,10 +38,19 @@ struct LibrariesView: View {
         .refreshable { await load() }
     }
 
+    private func icon(_ library: Library) -> String {
+        switch library.kind {
+        case .music?: return "music.note"
+        case .audiobooks?: return "headphones"
+        case .ebooks?: return "book"
+        default: return library.libraryType == "tv_shows" ? "tv" : "film"
+        }
+    }
+
     private func load() async {
         failed = false
         do {
-            libraries = try await app.api.libraries().filter(\.isVideo)
+            libraries = try await app.api.libraries().filter { $0.kind != nil }
         } catch {
             if libraries == nil { failed = true }
         }

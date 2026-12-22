@@ -25,6 +25,10 @@ final class StubServer: URLProtocol {
     private static let lock = NSLock()
     private static var received: [Call] = []
     private static var answers: (Call) -> (Int, String) = { _ in (404, "") }
+    /// Files by path; `ranges`: parts of them can be asked for.
+    private static var files: [String: Data] = [:]
+    private static var fileType = ""
+    private static var ranges = true
 
     static var calls: [Call] { lock.withLock { received } }
 
@@ -33,6 +37,7 @@ final class StubServer: URLProtocol {
         lock.withLock {
             received = []
             answers = answer
+            files = [:]
         }
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [StubServer.self]
@@ -42,6 +47,17 @@ final class StubServer: URLProtocol {
             keeper: MemoryTokens(SessionTokens(access: "old", refresh: "r1"))
         )
         api.session = Session(server: ServerEntry(id: "a", name: "A", url: base.absoluteString), baseURL: base, token: "old", username: "ola")
+        return api
+    }
+
+    /// A client whose server has these files and nothing else.
+    static func client(files: [String: Data], type: String, ranges: Bool = true) -> ApiClient {
+        let api = client { _ in (404, "") }
+        lock.withLock {
+            self.files = files
+            fileType = type
+            self.ranges = ranges
+        }
         return api
     }
 
@@ -60,14 +76,27 @@ final class StubServer: URLProtocol {
             body: Self.body(of: request),
             token: header?.components(separatedBy: "Token=\"").last?.replacingOccurrences(of: "\"", with: "")
         )
-        let (status, body) = Self.lock.withLock {
+        let range = request.value(forHTTPHeaderField: "Range")
+        let (status, body, headers) = Self.lock.withLock { () -> (Int, Data, [String: String]) in
             Self.received.append(call)
-            return Self.answers(call)
+            if let file = Self.files[url.path] { return Self.part(of: file, range) }
+            let (status, text) = Self.answers(call)
+            return (status, Data(text.utf8), [:])
         }
-        guard let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: nil) else { return }
+        guard let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: headers) else { return }
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-        client?.urlProtocol(self, didLoad: Data(body.utf8))
+        client?.urlProtocol(self, didLoad: body)
         client?.urlProtocolDidFinishLoading(self)
+    }
+
+    private static func part(of file: Data, _ range: String?) -> (Int, Data, [String: String]) {
+        let type = ["Content-Type": fileType]
+        let ends = range?.replacingOccurrences(of: "bytes=", with: "").split(separator: "-").compactMap { Int($0) } ?? []
+        guard ranges, ends.count == 2 else { return (200, file, type) }
+        guard ends[0] < file.count else { return (416, Data(), [:]) }
+        let last = min(ends[1], file.count - 1)
+        let place = ["Content-Range": "bytes \(ends[0])-\(last)/\(file.count)"]
+        return (206, file.subdata(in: ends[0]..<last + 1), type.merging(place) { a, _ in a })
     }
 
     /// `URLSession` hands the body to a protocol as a stream.

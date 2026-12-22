@@ -69,18 +69,23 @@ struct MainTabs: View {
     var body: some View {
         TabView(selection: $app.tab) {
             NavigationStack { HomeView().withRoutes() }
+                .safeAreaInset(edge: .bottom, spacing: 0) { AudioBar(music: app.music, book: app.book) }
                 .tabItem { Label(L.t("nav_home"), systemImage: "house.fill") }
                 .tag(MainTab.home)
             NavigationStack { LibrariesView().withRoutes() }
+                .safeAreaInset(edge: .bottom, spacing: 0) { AudioBar(music: app.music, book: app.book) }
                 .tabItem { Label(L.t("nav_libraries"), systemImage: "rectangle.stack.fill") }
                 .tag(MainTab.libraries)
             NavigationStack { SearchView().withRoutes() }
+                .safeAreaInset(edge: .bottom, spacing: 0) { AudioBar(music: app.music, book: app.book) }
                 .tabItem { Label(L.t("nav_search"), systemImage: "magnifyingglass") }
                 .tag(MainTab.search)
             NavigationStack { DownloadsView() }
+                .safeAreaInset(edge: .bottom, spacing: 0) { AudioBar(music: app.music, book: app.book) }
                 .tabItem { Label(L.t("downloads_title"), systemImage: "arrow.down.circle.fill") }
                 .tag(MainTab.downloads)
             NavigationStack { SettingsView() }
+                .safeAreaInset(edge: .bottom, spacing: 0) { AudioBar(music: app.music, book: app.book) }
                 .tabItem { Label(L.t("nav_settings"), systemImage: "gearshape.fill") }
                 .tag(MainTab.settings)
         }
@@ -91,6 +96,11 @@ struct MainTabs: View {
 enum Route: Hashable {
     case details(String)
     case library(Library)
+    case album(String)
+    case artist(String)
+    case playlist(String)
+    case audiobook(String)
+    case ebook(String)
 }
 
 extension View {
@@ -98,7 +108,18 @@ extension View {
         navigationDestination(for: Route.self) { route in
             switch route {
             case .details(let id): DetailsView(itemId: id)
-            case .library(let library): LibraryView(library: library)
+            case .library(let library):
+                switch library.kind {
+                case .music?: MusicLibraryView(library: library)
+                case .audiobooks?: AudiobooksView(library: library)
+                case .ebooks?: EbooksView(library: library)
+                default: LibraryView(library: library)
+                }
+            case .album(let id): AlbumView(id: id)
+            case .artist(let id): ArtistView(id: id)
+            case .playlist(let id): PlaylistView(id: id)
+            case .audiobook(let id): AudiobookView(id: id)
+            case .ebook(let id): EbookView(id: id)
             }
         }
     }

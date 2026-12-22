@@ -15,6 +15,8 @@ protocol Playback: AnyObject {
     var lengthSeconds: Double { get }
     /// Seconds the lock screen's jump buttons move by; nil: previous and next track instead.
     var jump: Double? { get }
+    /// 1: normal.
+    var speed: Double { get }
 
     func resume()
     func pause()
@@ -27,6 +29,7 @@ protocol Playback: AnyObject {
 
 extension Playback {
     var jump: Double? { 10 }
+    var speed: Double { 1 }
     func nextTrack() {}
     func previousTrack() {}
 
@@ -122,7 +125,7 @@ final class NowPlaying {
     func refresh(_ playback: Playback) {
         guard playback === described else { return }
         info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = playback.currentSeconds
-        info[MPNowPlayingInfoPropertyPlaybackRate] = playback.isPlaying ? 1.0 : 0.0
+        info[MPNowPlayingInfoPropertyPlaybackRate] = playback.isPlaying ? playback.speed : 0.0
         info[MPNowPlayingInfoPropertyIsLiveStream] = !playback.canSeek
         info[MPMediaItemPropertyPlaybackDuration] = playback.lengthSeconds > 0 ? playback.lengthSeconds : nil
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info

@@ -29,6 +29,8 @@ final class AppModel: ObservableObject {
     @Published private(set) var rebuilt = 0
 
     let api: ApiClient
+    let music: MusicPlayer
+    let book: BookPlayer
     private(set) lazy var remote = RemoteControl(self)
 
     init() {
@@ -39,6 +41,8 @@ final class AppModel: ObservableObject {
             deviceId: Self.deviceId(),
             version: version
         ))
+        music = MusicPlayer(api: api)
+        book = BookPlayer(api: api)
         servers = ServerStore.load()
         let saved = UserDefaults.standard.string(forKey: "ui_language")
         setLanguage(saved ?? L.deviceLanguage, remember: false)
@@ -247,6 +251,8 @@ final class AppModel: ObservableObject {
 
     /// Back to the server list; the session stays saved.
     func switchServer() {
+        music.stop()
+        book.stop()
         session = nil
         user = nil
         api.session = nil
@@ -254,6 +260,9 @@ final class AppModel: ObservableObject {
 
     func logout() async {
         guard let s = session else { return }
+        // The place in a book is saved while the session still works.
+        music.stop()
+        book.stop()
         await api.logout()
         ServerStore.setTokens(nil, for: s.server.id)
         switchServer()
