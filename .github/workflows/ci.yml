@@ -24,6 +24,17 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  secrets:
+    # A private key in the repository, also in an older commit, fails the build.
+    name: no private keys
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 0
+      - run: scripts/check-secrets.sh --self-test
+      - run: scripts/check-secrets.sh
+
   build:
     runs-on: ${{ inputs.runner || 'macos-15' }}
     timeout-minutes: 40
