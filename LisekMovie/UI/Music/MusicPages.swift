@@ -64,6 +64,8 @@ struct AlbumView: View {
                     ])
                     if let artist = detail.album.artist, !artist.isEmpty, let artistId = detail.album.artistId, !artistId.isEmpty {
                         NavigationLink(artist, value: Route.artist(artistId)).foregroundColor(Theme.gold)
+                    } else if let artist = detail.album.artist, !artist.isEmpty {
+                        Text(artist).foregroundColor(Theme.textMuted)
                     }
                     TrackList(tracks: tracks, numbered: true)
                 }

@@ -61,12 +61,22 @@ final class ScreenTests: XCTestCase {
         let picture = UIGraphicsImageRenderer(bounds: window.bounds, format: format).image { _ in
             window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
         }
+        // The system leaves web pages out of such pictures: theirs is kept next to it.
+        let page = Self.webView(in: window)
+        let text = try await page?.evaluateJavaScript("document.body.innerText") as? String
+        let inside = try await page?.takeSnapshot(configuration: nil)
         window.isHidden = true
+        if page != nil { XCTAssertTrue(text?.contains("Akapit 3.") == true, "\(name): \(text ?? "no text")") }
         XCTAssertGreaterThan(picture.size.width, 100, name)
         guard let folder = ProcessInfo.processInfo.environment["SCREENS"], !folder.isEmpty else { return }
         let place = URL(fileURLWithPath: folder)
         try FileManager.default.createDirectory(at: place, withIntermediateDirectories: true)
         try XCTUnwrap(picture.jpegData(compressionQuality: 0.6)).write(to: place.appendingPathComponent(name + ".jpg"))
+        try inside?.jpegData(compressionQuality: 0.5)?.write(to: place.appendingPathComponent(name + "-page.jpg"))
+    }
+
+    private static func webView(in view: UIView) -> WKWebView? {
+        view as? WKWebView ?? view.subviews.lazy.compactMap { webView(in: $0) }.first
     }
 
     private func library(_ id: String, _ name: String, _ type: String) throws -> Library {
@@ -113,16 +123,15 @@ final class ScreenTests: XCTestCase {
         )
         let window = try show(view, app)
         defer { window.isHidden = true }
-        func find(_ view: UIView) -> WKWebView? { view as? WKWebView ?? view.subviews.lazy.compactMap(find).first }
         var place = 0.0
         for _ in 0..<100 where place < 0.4 {
             try await Task.sleep(nanoseconds: 100_000_000)
-            guard let scroll = find(window)?.scrollView else { continue }
+            guard let scroll = Self.webView(in: window)?.scrollView else { continue }
             let length = scroll.contentSize.height - scroll.bounds.height
             place = length > 100 ? scroll.contentOffset.y / length : 0
         }
         XCTAssertEqual(place, 0.5, accuracy: 0.05)
-        let web = try XCTUnwrap(find(window))
+        let web = try XCTUnwrap(Self.webView(in: window))
         let ran = try await web.evaluateJavaScript("document.body.id") as? String
         XCTAssertEqual(ran, "", "a book's script must not run")
         let color = try await web.evaluateJavaScript("getComputedStyle(document.body).backgroundColor") as? String
