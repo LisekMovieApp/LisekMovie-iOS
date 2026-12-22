@@ -206,6 +206,7 @@
 "download_failed" = "Download failed";
 "download_not_allowed" = "Downloads are turned off for this account";
 "download_format" = "The iPhone cannot play this file without the server (%@). MP4 and MOV films can be downloaded; watch this one with a connection.";
+"download_format_note" = "Cannot be downloaded: this format will not open on an iPhone (%@)";
 "download_no_space" = "Not enough free space on the phone.";
 "download_delete" = "Delete download";
 "download_cancel" = "Cancel download";

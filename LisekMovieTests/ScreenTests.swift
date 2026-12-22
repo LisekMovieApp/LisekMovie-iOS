@@ -35,6 +35,14 @@ final class ScreenTests: XCTestCase {
         case "/api/ebooks/e/books", "/api/ebooks/continue": return (200, "[\(ebook)]")
         case "/api/ebooks/books/e":
             return (200, #"{"book":\#(ebook),"files":[{"id":"x","format":"epub","reader":"epub","file_size":1200000},{"id":"y","format":"mobi","reader":"download","file_size":900000}],"progress":{"file_id":"x","locator":"epubcfi(/6/4!/4)","fraction":0.4},"annotations":[]}"#)
+        case "/api/media/film":
+            return (200, #"{"id":"film","item_type":"movie","title":"Lis i noc","year":2024,"overview":"Lisek wyrusza nocą przez las, żeby odnaleźć zgubioną gwiazdę."}"#)
+        case "/api/media/film/details":
+            return (200, #"{"genres":["Przygodowy"],"runtime_minutes":96,"rating":7.8,"video":{"label":"1080p H.264"}}"#)
+        case "/api/media/film/state": return (200, #"{"watched":false,"favorite":true}"#)
+        case "/api/me/access": return (200, #"{"can_download":true}"#)
+        case "/api/media/film/download-ticket":
+            return (200, #"{"url":"/x","file_name":"Lis_i_noc_(2024).mkv","size_bytes":1000}"#)
         default: return (404, "")
         }
     }
@@ -96,6 +104,12 @@ final class ScreenTests: XCTestCase {
         live.tune()
         try await draw("3-live-player", PlayerControls(controller: live, previews: TrickplayImages(api: app.api), close: {}, fill: { _ in }).background(Color.black), app)
         live.close()
+    }
+
+    func testFilmPage() async throws {
+        let app = model()
+        try await draw("b-film", NavigationStack { DetailsView(itemId: "film").withRoutes() }, app, seconds: 2.5)
+        XCTAssertEqual(Downloads.shared.closedFormat("film"), "MKV")
     }
 
     func testMusicAndAudiobooks() async throws {

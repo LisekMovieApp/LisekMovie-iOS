@@ -47,6 +47,7 @@ final class AppModel: ObservableObject {
         servers = ServerStore.load()
         let saved = UserDefaults.standard.string(forKey: "ui_language")
         setLanguage(saved ?? L.deviceLanguage, remember: false)
+        session = api.session
         Downloads.shared.app = self
         api.onUnauthorized = { [weak self] in self?.sessionExpired() }
     }

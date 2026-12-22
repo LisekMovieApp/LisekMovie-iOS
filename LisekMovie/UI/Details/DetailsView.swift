@@ -198,6 +198,7 @@ struct DetailsView: View {
                     DownloadButton(make: { newDownload(item) }, itemId: item.id)
                 }
             }
+            if !item.isSeries { FormatNote(itemId: item.id) }
             if resuming, let state {
                 VStack(alignment: .leading, spacing: 4) {
                     ProgressLine(value: state.progress).frame(maxWidth: 240)
@@ -337,6 +338,7 @@ struct EpisodeRow: View {
                 if let overview = episode.overview, !overview.isEmpty {
                     Text(overview).font(.caption).foregroundColor(Theme.textMuted).lineLimit(3)
                 }
+                FormatNote(itemId: episode.id)
             }
             Spacer(minLength: 0)
         }

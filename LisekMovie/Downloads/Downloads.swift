@@ -14,6 +14,9 @@ final class Downloads: NSObject, ObservableObject {
     /// Bytes of running downloads, by id.
     @Published private(set) var arrived: [String: Int64] = [:]
 
+    /// File extensions of titles seen in this run, by download id.
+    @Published private(set) var formats: [String: String] = [:]
+
     /// Set by the app at start.
     weak var app: AppModel?
     /// Told when the system's events for a closed app are handled.
@@ -59,6 +62,21 @@ final class Downloads: NSObject, ObservableObject {
         return items.first { $0.itemId == itemId && $0.serverId == server }
     }
 
+    /// Finds out the format of a title's file, so its page can say beforehand that the phone
+    /// would not open it. Only a download ticket names the file.
+    func learnFormat(_ itemId: String) async {
+        guard let app, let server = app.session?.server.id, formats[Download.key(server, itemId)] == nil else { return }
+        guard let name = try? await app.api.downloadTicket(itemId).fileName else { return }
+        formats[Download.key(server, itemId)] = Download.fileExtension(name)
+    }
+
+    /// The format ("MKV") when the phone cannot open this title's file; nil when it can or
+    /// nobody knows yet.
+    func closedFormat(_ itemId: String) -> String? {
+        guard let server = app?.session?.server.id, let ext = formats[Download.key(server, itemId)] else { return nil }
+        return Download.opens("." + ext) ? nil : ext.uppercased()
+    }
+
     func fraction(_ d: Download) -> Double {
         d.sizeBytes > 0 ? min(Double(arrived[d.id] ?? 0) / Double(d.sizeBytes), 1) : 0
     }
@@ -71,6 +89,7 @@ final class Downloads: NSObject, ObservableObject {
             let ticket = try await app.api.downloadTicket(download.itemId)
             new.fileName = ticket.fileName ?? ""
             new.sizeBytes = ticket.sizeBytes ?? 0
+            formats[new.id] = Download.fileExtension(new.fileName)
         } catch let e as ApiError {
             throw UserMessage(Self.reason(e.code) ?? e.userMessage)
         }

@@ -206,6 +206,7 @@
 "download_failed" = "Nie udało się pobrać";
 "download_not_allowed" = "Pobieranie jest wyłączone dla tego konta";
 "download_format" = "iPhone nie odtworzy tego pliku bez serwera (%@). Pobrać można filmy MP4 i MOV, ten oglądaj z połączeniem.";
+"download_format_note" = "Nie można pobrać: ten format nie otworzy się na iPhonie (%@)";
 "download_no_space" = "Za mało wolnego miejsca w telefonie.";
 "download_delete" = "Usuń pobrany plik";
 "download_cancel" = "Anuluj pobieranie";

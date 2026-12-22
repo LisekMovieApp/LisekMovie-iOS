@@ -113,7 +113,8 @@ struct DownloadsView: View {
 }
 
 /// Saves a film or episode on the phone, shows how far it is, and deletes it again.
-/// Not there when the account may not download.
+/// Not there when the account may not download. For a file the phone cannot open it says so
+/// (with `FormatNote` next to it), and a tap tells more.
 struct DownloadButton: View {
     @EnvironmentObject private var app: AppModel
     @ObservedObject private var downloads = Downloads.shared
@@ -130,15 +131,25 @@ struct DownloadButton: View {
                     .buttonStyle(SoftButtonStyle())
                     .accessibilityLabel(L.t(d.status == .done ? "download_delete" : "download_cancel"))
             } else if allowed {
+                let closed = downloads.closedFormat(itemId)
                 Button(action: add) {
-                    if asking { ProgressView() } else { Image(systemName: "arrow.down.to.line") }
+                    if asking {
+                        ProgressView()
+                    } else if closed != nil {
+                        Image(systemName: "iphone.slash").foregroundColor(Theme.textMuted)
+                    } else {
+                        Image(systemName: "arrow.down.to.line")
+                    }
                 }
                 .buttonStyle(SoftButtonStyle())
                 .disabled(asking)
-                .accessibilityLabel(L.t("download"))
+                .accessibilityLabel(closed.map { L.f("download_format_note", $0) } ?? L.t("download"))
             }
         }
-        .task { allowed = await app.canDownload() }
+        .task {
+            allowed = await app.canDownload()
+            if allowed, downloads.download(itemId) == nil { await downloads.learnFormat(itemId) }
+        }
         .confirmationDialog(
             L.f("download_delete_title", downloads.download(itemId)?.title ?? ""),
             isPresented: $confirming,
@@ -179,6 +190,22 @@ struct DownloadButton: View {
                 app.alert = (error as? UserMessage)?.text ?? L.t("download_failed")
             }
             asking = false
+        }
+    }
+}
+
+/// Why a title cannot be downloaded, under it: its format does not open on an iPhone.
+struct FormatNote: View {
+    @ObservedObject private var downloads = Downloads.shared
+    let itemId: String
+
+    var body: some View {
+        if let format = downloads.closedFormat(itemId), downloads.download(itemId) == nil {
+            Label(L.f("download_format_note", format), systemImage: "iphone.slash")
+                .font(.caption)
+                .foregroundColor(Theme.textMuted)
+                // The button next to it already says so.
+                .accessibilityHidden(true)
         }
     }
 }
