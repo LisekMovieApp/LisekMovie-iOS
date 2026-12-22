@@ -85,15 +85,18 @@ final class ScreenTests: XCTestCase {
 
     func testMusicAndAudiobooks() async throws {
         let app = model()
-        try await draw("4-music", NavigationStack { MusicLibraryView(library: try library("m", "Muzyka", "music")).withRoutes() }, app)
+        let music = try library("m", "Muzyka", "music")
+        let books = try library("b", "Audiobooki", "audiobooks")
+        try await draw("4-music", NavigationStack { MusicLibraryView(library: music).withRoutes() }, app)
         try await draw("5-album", NavigationStack { AlbumView(id: "a").withRoutes() }, app)
-        try await draw("6-audiobooks", NavigationStack { AudiobooksView(library: try library("b", "Audiobooki", "audiobooks")).withRoutes() }, app)
+        try await draw("6-audiobooks", NavigationStack { AudiobooksView(library: books).withRoutes() }, app)
         try await draw("7-audiobook", NavigationStack { AudiobookView(id: "b").withRoutes() }, app)
     }
 
     func testBooks() async throws {
         let app = model()
-        try await draw("8-ebooks", NavigationStack { EbooksView(library: try library("e", "Książki", "ebooks")).withRoutes() }, app)
+        let ebooks = try library("e", "Książki", "ebooks")
+        try await draw("8-ebooks", NavigationStack { EbooksView(library: ebooks).withRoutes() }, app)
         try await draw("9-ebook", NavigationStack { EbookView(id: "e").withRoutes() }, app)
         let detail = try await app.api.ebook("e")
         let file = try XCTUnwrap(detail.preferredFile)
