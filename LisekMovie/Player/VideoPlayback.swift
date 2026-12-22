@@ -8,6 +8,8 @@ class VideoPlayback: ObservableObject, Playback {
     let player = AVPlayer()
 
     @Published var title = ""
+    /// Second line: the programme on air.
+    @Published var subtitle: String?
     @Published var seconds: Double = 0
     @Published private(set) var playing = false
     @Published private(set) var waiting = true
@@ -23,6 +25,8 @@ class VideoPlayback: ObservableObject, Playback {
 
     /// The current item plays, or is paused by the viewer.
     var started = false { didSet { updateWaiting() } }
+    /// Nothing plays and nothing is coming, though the screen stays.
+    var halted = false { didSet { updateWaiting() } }
     private(set) var closed = false
     private var statusObserver: NSKeyValueObservation?
     private var clockObserver: Any?
@@ -52,7 +56,7 @@ class VideoPlayback: ObservableObject, Playback {
     func statusChanged(_ status: AVPlayer.TimeControlStatus) {}
 
     private func updateWaiting() {
-        waiting = !started || player.timeControlStatus == .waitingToPlayAtSpecifiedRate
+        waiting = !halted && (!started || player.timeControlStatus == .waitingToPlayAtSpecifiedRate)
     }
 
     func showOverlay(_ text: String?) {
@@ -76,6 +80,13 @@ class VideoPlayback: ObservableObject, Playback {
     var canControl: Bool { started }
     var isPlaying: Bool { player.timeControlStatus != .paused }
     var canSeek: Bool { true }
+    var jump: Double? { 10 }
+    /// Word next to the title: live.
+    var badge: String? { nil }
+    /// There is something else to turn to with the previous and next buttons.
+    var canSwitch: Bool { false }
+    func nextTrack() {}
+    func previousTrack() {}
 
     var currentSeconds: Double {
         let s = player.currentTime().seconds

@@ -349,3 +349,23 @@
 "ebooks_larger" = "Larger text";
 "ebooks_smaller" = "Smaller text";
 "ebooks_look" = "Look of the reader";
+
+/* Live TV */
+"nav_live_tv" = "Live TV";
+"live_now" = "Now";
+"live_all_channels" = "All channels";
+"live_no_channels" = "No channels. An administrator adds them in Admin panel → Libraries → Live TV.";
+"live_load_failed" = "Couldn't load the guide.";
+"live_no_guide" = "No programme information";
+"live_next_up" = "Next at %1$@: %2$@";
+"live_tuning" = "Tuning %1$@…";
+"live_badge" = "LIVE";
+"live_unavailable" = "This channel is not broadcasting or cannot be reached.";
+"live_capacity" = "Too many people are watching live TV right now. Try later.";
+"live_not_found" = "This channel no longer exists.";
+"live_failed" = "Couldn't play the channel.";
+
+/* Live TV */
+"live_forbidden" = "This channel is not available to this account.";
+"live_prev" = "Previous channel";
+"live_next" = "Next channel";

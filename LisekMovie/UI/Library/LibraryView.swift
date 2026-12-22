@@ -4,25 +4,18 @@ import SwiftUI
 struct LibrariesView: View {
     @EnvironmentObject private var app: AppModel
     @State private var libraries: [Library]?
+    @State private var liveTv = false
     @State private var failed = false
 
     var body: some View {
         Group {
             if let libraries {
-                if libraries.isEmpty {
+                if libraries.isEmpty, !liveTv {
                     StateView(kind: .empty)
                 } else {
-                    List(libraries) { library in
-                        NavigationLink(value: Route.library(library)) {
-                            HStack(spacing: 14) {
-                                Image(systemName: icon(library))
-                                    .foregroundColor(Theme.gold)
-                                    .frame(width: 28)
-                                Text(library.name ?? "").foregroundColor(Theme.textPrimary)
-                            }
-                            .padding(.vertical, 6)
-                        }
-                        .listRowBackground(Theme.surface)
+                    List {
+                        ForEach(libraries) { row($0.name ?? "", icon($0), .library($0)) }
+                        if liveTv { row(L.t("nav_live_tv"), "antenna.radiowaves.left.and.right", .liveTv) }
                     }
                     .scrollContentBackground(.hidden)
                 }
@@ -38,6 +31,17 @@ struct LibrariesView: View {
         .refreshable { await load() }
     }
 
+    private func row(_ name: String, _ icon: String, _ route: Route) -> some View {
+        NavigationLink(value: route) {
+            HStack(spacing: 14) {
+                Image(systemName: icon).foregroundColor(Theme.gold).frame(width: 28)
+                Text(name).foregroundColor(Theme.textPrimary)
+            }
+            .padding(.vertical, 6)
+        }
+        .listRowBackground(Theme.surface)
+    }
+
     private func icon(_ library: Library) -> String {
         switch library.kind {
         case .music?: return "music.note"
@@ -49,11 +53,13 @@ struct LibrariesView: View {
 
     private func load() async {
         failed = false
+        async let live = app.api.liveTvAvailable()
         do {
             libraries = try await app.api.libraries().filter { $0.kind != nil }
         } catch {
             if libraries == nil { failed = true }
         }
+        liveTv = await live
     }
 }
 

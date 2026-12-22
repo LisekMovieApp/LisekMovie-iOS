@@ -50,9 +50,11 @@ final class StubServer: URLProtocol {
         return api
     }
 
-    /// A client whose server has these files and nothing else.
-    static func client(files: [String: Data], type: String, ranges: Bool = true) -> ApiClient {
-        let api = client { _ in (404, "") }
+    /// A client whose server has these files; other requests get `answer`.
+    static func client(
+        files: [String: Data], type: String, ranges: Bool = true, _ answer: @escaping (Call) -> (Int, String) = { _ in (404, "") }
+    ) -> ApiClient {
+        let api = client(answer)
         lock.withLock {
             self.files = files
             fileType = type

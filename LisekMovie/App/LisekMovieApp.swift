@@ -101,6 +101,7 @@ enum Route: Hashable {
     case playlist(String)
     case audiobook(String)
     case ebook(String)
+    case liveTv
 }
 
 extension View {
@@ -120,6 +121,7 @@ extension View {
             case .playlist(let id): PlaylistView(id: id)
             case .audiobook(let id): AudiobookView(id: id)
             case .ebook(let id): EbookView(id: id)
+            case .liveTv: LiveTvView()
             }
         }
     }

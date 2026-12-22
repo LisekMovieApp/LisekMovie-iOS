@@ -3,23 +3,49 @@ import XCTest
 
 final class EpubTests: XCTestCase {
     /// A ZIP archive with files stored as they are.
-    private func zip(_ files: [(String, Data)], method: UInt16 = 0, size: Int? = nil) -> Data {
+    static func zip(_ files: [(String, Data)], method: UInt16 = 0, size: Int? = nil) -> Data {
         var out = Data(), directory = Data()
-        func le(_ value: Int, _ bytes: Int) -> Data { Data((0..<bytes).map { UInt8(value >> (8 * $0) & 0xFF) }) }
+        func add(_ value: Int, _ bytes: Int, to data: inout Data) {
+            for n in 0..<bytes { data.append(UInt8(value >> (8 * n) & 0xFF)) }
+        }
+        /// The part both headers of a file share: its sizes and the length of its name.
+        func describe(_ name: String, _ body: Data, in data: inout Data) {
+            add(0, 2, to: &data)
+            add(Int(method), 2, to: &data)
+            add(0, 8, to: &data)
+            add(body.count, 4, to: &data)
+            add(size ?? body.count, 4, to: &data)
+            add(name.utf8.count, 2, to: &data)
+        }
         for (name, body) in files {
             let offset = out.count
-            let sizes = le(body.count, 4) + le(size ?? body.count, 4)
-            out += le(0x0403_4b50, 4) + le(20, 2) + le(0, 2) + le(Int(method), 2) + le(0, 8) + sizes + le(name.utf8.count, 2) + le(0, 2)
-            out += Data(name.utf8) + body
-            directory += le(0x0201_4b50, 4) + le(20, 2) + le(20, 2) + le(0, 2) + le(Int(method), 2) + le(0, 8) + sizes
-            directory += le(name.utf8.count, 2) + le(0, 12) + le(offset, 4) + Data(name.utf8)
+            add(0x0403_4b50, 4, to: &out)
+            add(20, 2, to: &out)
+            describe(name, body, in: &out)
+            add(0, 2, to: &out)
+            out.append(Data(name.utf8))
+            out.append(body)
+            add(0x0201_4b50, 4, to: &directory)
+            add(20, 2, to: &directory)
+            add(20, 2, to: &directory)
+            describe(name, body, in: &directory)
+            add(0, 12, to: &directory)
+            add(offset, 4, to: &directory)
+            directory.append(Data(name.utf8))
         }
         let start = out.count
-        out += directory + le(0x0605_4b50, 4) + le(0, 4) + le(files.count, 2) + le(files.count, 2) + le(directory.count, 4) + le(start, 4) + le(0, 2)
+        out.append(directory)
+        add(0x0605_4b50, 4, to: &out)
+        add(0, 4, to: &out)
+        add(files.count, 2, to: &out)
+        add(files.count, 2, to: &out)
+        add(directory.count, 4, to: &out)
+        add(start, 4, to: &out)
+        add(0, 2, to: &out)
         return out
     }
 
-    private func book(nav: Bool) -> Data {
+    static func book(nav: Bool, _ first: String = String(repeating: "a", count: 300)) -> Data {
         let toc = nav
             ? #"<item id="n" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>"#
             : #"<item id="x" href="toc.ncx" media-type="application/x-dtbncx+xml"/>"#
@@ -38,14 +64,14 @@ final class EpubTests: XCTestCase {
             <ol><li><a href="text/2.xhtml#s">Trzy</a></li></ol></li><li><a href="gone.xhtml">Brak</a></li></ol></nav></body></html>
             """),
             ("OPS/toc.ncx", #"<ncx><navMap><navPoint><navLabel><text>Dwa</text></navLabel><content src="text/2.xhtml"/></navPoint></navMap></ncx>"#),
-            ("OPS/text/rozdział 1.xhtml", String(repeating: "a", count: 300)),
+            ("OPS/text/rozdział 1.xhtml", first),
             ("OPS/text/2.xhtml", String(repeating: "b", count: 100)),
         ]
         return zip(files.map { ($0.0, Data($0.1.utf8)) })
     }
 
     func testReadingOrderAndContents() throws {
-        let epub = try XCTUnwrap(EpubBook(book(nav: true)))
+        let epub = try XCTUnwrap(EpubBook(Self.book(nav: true)))
         XCTAssertEqual(epub.sections.map(\.path), ["OPS/text/rozdział 1.xhtml", "OPS/text/2.xhtml"])
         XCTAssertEqual(epub.sections.map(\.spine), [1, 2], "counted with the cover")
         XCTAssertEqual(epub.contents, [
@@ -56,24 +82,24 @@ final class EpubTests: XCTestCase {
         XCTAssertEqual(epub.section(cfi: "epubcfi(/6/2!/4)"), 0)
         XCTAssertEqual(epub.read("OPS/text/2.xhtml")?.count, 100)
         XCTAssertNil(epub.read("../../etc/passwd"))
-        XCTAssertEqual(try XCTUnwrap(EpubBook(book(nav: false))).contents.map(\.label), ["Dwa"])
+        XCTAssertEqual(try XCTUnwrap(EpubBook(Self.book(nav: false))).contents.map(\.label), ["Dwa"])
     }
 
     func testDamagedBooksAreRefused() {
         XCTAssertNil(EpubBook(Data()))
         XCTAssertNil(EpubBook(Data("PK nothing".utf8)))
-        let whole = book(nav: true)
+        let whole = Self.book(nav: true)
         XCTAssertNil(EpubBook(whole.prefix(whole.count / 2)))
         // Every cut of the archive is refused or read, never a crash.
         for n in stride(from: 0, to: whole.count, by: 37) { _ = EpubBook(Data(whole.dropFirst(n))) }
-        XCTAssertNil(ZipFile(zip([("a", Data([1, 2, 3]))], method: 8, size: 1 << 30))?.read("a"), "claims to be huge")
+        XCTAssertNil(ZipFile(Self.zip([("a", Data([1, 2, 3]))], method: 8, size: 1 << 30))?.read("a"), "claims to be huge")
     }
 
     #if canImport(Compression)
     func testPackedFiles() throws {
         // "hello hello hello hello" as raw deflate.
         let packed = try XCTUnwrap(Data(base64Encoded: "y0jNyclXyEAnAQ=="))
-        XCTAssertEqual(ZipFile(zip([("a", packed)], method: 8, size: 23))?.read("a").map { String(decoding: $0, as: UTF8.self) }, "hello hello hello hello")
+        XCTAssertEqual(ZipFile(Self.zip([("a", packed)], method: 8, size: 23))?.read("a").map { String(decoding: $0, as: UTF8.self) }, "hello hello hello hello")
     }
     #endif
 

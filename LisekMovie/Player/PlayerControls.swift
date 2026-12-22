@@ -40,6 +40,9 @@ struct PlayerControls: View {
         ZStack {
             Color.black.opacity(0.45).ignoresSafeArea().allowsHitTesting(false)
             HStack(spacing: 48) {
+                if controller.canSwitch {
+                    button("backward.end.fill", L.t("live_prev"), size: 28) { controller.previousTrack() }
+                }
                 if controller.canSeek {
                     button("gobackward.10", L.t("player_back"), size: 30) { controller.skip(-10) }
                 }
@@ -49,6 +52,9 @@ struct PlayerControls: View {
                 .opacity(controller.waiting ? 0 : 1)
                 if controller.canSeek {
                     button("goforward.10", L.t("player_forward"), size: 30) { controller.skip(10) }
+                }
+                if controller.canSwitch {
+                    button("forward.end.fill", L.t("live_next"), size: 28) { controller.nextTrack() }
                 }
             }
             VStack {
@@ -64,10 +70,15 @@ struct PlayerControls: View {
     private var top: some View {
         HStack(spacing: 8) {
             button("xmark", L.t("close"), size: 20, action: close)
-            Text(controller.title)
-                .font(.headline)
-                .foregroundColor(.white)
-                .lineLimit(1)
+            if let badge = controller.badge {
+                Text(badge).font(.caption.weight(.bold)).foregroundColor(Theme.gold)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(controller.title).font(.headline).foregroundColor(.white).lineLimit(1)
+                if let subtitle = controller.subtitle {
+                    Text(subtitle).font(.caption).foregroundColor(.white.opacity(0.8)).lineLimit(1)
+                }
+            }
             Spacer()
             TracksMenu(player: controller.player)
             RoutePicker().frame(width: 44, height: 44)

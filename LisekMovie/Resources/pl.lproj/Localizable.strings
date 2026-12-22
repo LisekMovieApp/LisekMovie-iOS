@@ -349,3 +349,23 @@
 "ebooks_larger" = "Większy tekst";
 "ebooks_smaller" = "Mniejszy tekst";
 "ebooks_look" = "Wygląd czytnika";
+
+/* Live TV */
+"nav_live_tv" = "Telewizja na żywo";
+"live_now" = "Teraz";
+"live_all_channels" = "Wszystkie kanały";
+"live_no_channels" = "Brak kanałów. Administrator dodaje je w Panel administratora → Biblioteki → Telewizja na żywo.";
+"live_load_failed" = "Nie udało się wczytać przewodnika.";
+"live_no_guide" = "Brak informacji o programie";
+"live_next_up" = "Następnie o %1$@: %2$@";
+"live_tuning" = "Dostrajanie %1$@…";
+"live_badge" = "NA ŻYWO";
+"live_unavailable" = "Ten kanał nie nadaje albo jest nieosiągalny.";
+"live_capacity" = "Za dużo osób ogląda teraz telewizję na żywo. Spróbuj później.";
+"live_not_found" = "Ten kanał już nie istnieje.";
+"live_failed" = "Nie udało się odtworzyć kanału.";
+
+/* Live TV */
+"live_forbidden" = "Ten kanał jest niedostępny dla tego konta.";
+"live_prev" = "Poprzedni kanał";
+"live_next" = "Następny kanał";

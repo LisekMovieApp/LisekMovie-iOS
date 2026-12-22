@@ -46,6 +46,9 @@ enum ServerFinder {
         return nil
     }
 
+    /// Only touched on the connection's queue.
+    private final class Answered: @unchecked Sendable { var yes = false }
+
     /// The address behind a service name: the system tells it once a connection is open.
     private static func resolve(_ endpoint: NWEndpoint, _ version: NWProtocolIP.Options.Version) async -> (String, Int)? {
         let parameters = NWParameters.tcp
@@ -53,11 +56,10 @@ enum ServerFinder {
         let connection = NWConnection(to: endpoint, using: parameters)
         let queue = DispatchQueue(label: "lisekmovie.resolve")
         return await withCheckedContinuation { done in
-            // Only touched on `queue`.
-            var answered = false
-            func answer(_ value: (String, Int)?) {
-                guard !answered else { return }
-                answered = true
+            let answered = Answered()
+            @Sendable func answer(_ value: (String, Int)?) {
+                guard !answered.yes else { return }
+                answered.yes = true
                 connection.cancel()
                 done.resume(returning: value)
             }

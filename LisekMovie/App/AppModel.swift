@@ -33,9 +33,10 @@ final class AppModel: ObservableObject {
     let book: BookPlayer
     private(set) lazy var remote = RemoteControl(self)
 
-    init() {
+    /// `given`: a test's client.
+    init(api given: ApiClient? = nil) {
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
-        api = ApiClient(info: ClientInfo(
+        api = given ?? ApiClient(info: ClientInfo(
             client: "LisekMovie iOS",
             device: UIDevice.current.model,
             deviceId: Self.deviceId(),

@@ -5,6 +5,11 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      screens:
+        description: Print pictures of the main screens into the log (base64)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -38,6 +43,9 @@ jobs:
           test -d build/sim/Build/Products/Debug-iphonesimulator/LisekMovie.app
 
       - name: Unit tests
+        env:
+          # Reaches the tests without its prefix.
+          TEST_RUNNER_SCREENS: ${{ inputs.screens && '/tmp/screens' || '' }}
         run: |
           set -o pipefail
           simulator=$(xcrun simctl list devices available -j \
@@ -47,6 +55,15 @@ jobs:
             -destination "platform=iOS Simulator,id=${simulator}" \
             -derivedDataPath build/sim CODE_SIGNING_ALLOWED=NO | tee build/test.log \
             | grep -E "error:|Test Case.*(passed|failed)|Executed|TEST"
+
+      - name: Pictures of the screens
+        if: ${{ !cancelled() && inputs.screens }}
+        run: |
+          for f in /tmp/screens/*.jpg; do
+            echo "PICTURE $(basename "$f")"
+            base64 -i "$f" | fold -w 4000
+            echo "END"
+          done
 
       - name: Build unsigned .ipa
         run: scripts/build-unsigned-ipa.sh "LisekMovie-${GITHUB_SHA::7}-unsigned.ipa"
