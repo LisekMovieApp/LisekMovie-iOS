@@ -20,7 +20,6 @@
 "error_invalid_address" = "To nie jest poprawny adres.";
 "error_invalid_credentials" = "Nieprawidłowa nazwa użytkownika lub hasło.";
 "error_not_lisek" = "Pod tym adresem nie odpowiada serwer LisekMovie.";
-"error_password_change" = "To konto musi zmienić hasło. Zrób to w panelu webowym, potem zaloguj się tutaj.";
 "error_server_not_ready" = "Serwer nie jest jeszcze skonfigurowany. Dokończ konfigurację w panelu webowym.";
 "error_too_many_attempts" = "Zbyt wiele prób. Spróbuj ponownie później.";
 "error_too_many_attempts_wait" = "Zbyt wiele prób. Spróbuj ponownie za %@.";
@@ -149,3 +148,25 @@
 "stats_stalls" = "Zacięcia (2 min)";
 "settings_stats" = "Statystyki odtwarzania";
 "settings_stats_footer" = "Pokazuje nad filmem tryb, jakość, bitrate, bufor i zacięcia.";
+
+/* Password change, sign-in with a code */
+"password_change" = "Zmień hasło";
+"password_change_required" = "Administrator wymaga ustawienia nowego hasła przed dalszym korzystaniem.";
+"password_current" = "Obecne hasło";
+"password_new" = "Nowe hasło";
+"password_repeat" = "Powtórz nowe hasło";
+"password_hint" = "Co najmniej %ld znaków.";
+"password_save" = "Zapisz hasło";
+"password_changed" = "Hasło zmienione. Inne urządzenia zalogowane na to konto muszą zalogować się ponownie.";
+"password_wrong_current" = "Obecne hasło jest nieprawidłowe.";
+"password_must_differ" = "Nowe hasło musi się różnić od obecnego.";
+"password_too_short" = "Nowe hasło jest za krótkie.";
+"password_current_required" = "Podaj obecne hasło.";
+"password_mismatch" = "Nowe hasła są puste albo się różnią.";
+"sign_in_with_code" = "Zaloguj kodem";
+"code_hint" = "Na telefonie lub komputerze, na którym jesteś już zalogowany, otwórz ten adres i wpisz kod:";
+"code_scan_hint" = "Albo zeskanuj kod aparatem drugiego telefonu.";
+"code_waiting" = "Czekam na potwierdzenie… Kod jest ważny 10 minut.";
+"code_denied" = "Logowanie zostało odrzucone.";
+"code_expired" = "Kod wygasł. Spróbuj ponownie.";
+"code_unsupported" = "Ten serwer nie obsługuje logowania kodem. Zaktualizuj serwer albo zaloguj się hasłem.";

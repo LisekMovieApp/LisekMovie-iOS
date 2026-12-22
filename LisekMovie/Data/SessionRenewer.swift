@@ -25,6 +25,9 @@ struct KeychainTokens: TokenKeeper {
 /// calls refused with the same token share one renewal, and it goes on when
 /// the call that started it is cancelled. Only a clear refusal (401) ends the
 /// session; no connection or a busy server is reported as that.
+///
+/// When the end of a token is known (after `expires`), the token is renewed
+/// shortly before that, so calls do not have to be refused first.
 actor SessionRenewer {
     enum Outcome {
         case renewed(String)
@@ -39,10 +42,35 @@ actor SessionRenewer {
     private let send: @Sendable (_ refreshToken: String, _ base: URL) async throws -> LoginResponse
     /// By the refused access token.
     private var running: [String: Task<Outcome, Never>] = [:]
+    /// Renew this token before the next call after this moment.
+    private var early: (token: String, at: ContinuousClock.Instant)?
+    private let clock: @Sendable () -> ContinuousClock.Instant
 
-    init(keeper: TokenKeeper, send: @escaping @Sendable (String, URL) async throws -> LoginResponse) {
+    /// Seconds before its end that a token is renewed, and to the next try after one that failed.
+    private static let renewEarly = 90
+    private static let renewAgain = 30
+
+    init(
+        keeper: TokenKeeper,
+        clock: @escaping @Sendable () -> ContinuousClock.Instant = { ContinuousClock.now },
+        send: @escaping @Sendable (String, URL) async throws -> LoginResponse
+    ) {
         self.keeper = keeper
+        self.clock = clock
         self.send = send
+    }
+
+    /// The access token lives for `seconds` from now; nil: not known.
+    func expires(_ token: String, in seconds: Int?) {
+        // A very short life leaves no room to be early.
+        early = seconds.flatMap { $0 > Self.renewEarly * 2 ? (token, clock() + .seconds($0 - Self.renewEarly)) : nil }
+    }
+
+    /// Whether the token should be renewed now. After a yes, the next one comes 30 s later.
+    func endsSoon(_ token: String) -> Bool {
+        guard let due = early, due.token == token, clock() >= due.at else { return false }
+        early = (token, clock() + .seconds(Self.renewAgain))
+        return true
     }
 
     func renew(_ refused: Session) async -> Outcome {
@@ -74,6 +102,7 @@ actor SessionRenewer {
             switch answer {
             case .success(let login):
                 keeper.save(SessionTokens(access: login.token, refresh: login.refreshToken), for: id)
+                expires(login.token, in: login.expiresIn)
                 outcome = .renewed(login.token)
             case .failure(let error):
                 let e = error as? ApiError ?? .unreachable(error)

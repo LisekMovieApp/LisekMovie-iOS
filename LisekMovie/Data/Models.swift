@@ -44,7 +44,53 @@ struct LoginResponse: Decodable {
     var token: String
     /// Nil on servers without refresh tokens.
     var refreshToken: String?
+    /// Seconds `token` lives, when it can be renewed.
+    var expiresIn: Int?
     var user: User?
+}
+
+/// `POST /api/auth/password`; `currentPassword` is left out in a session that
+/// must first change its temporary password.
+struct PasswordRequest: Encodable {
+    var currentPassword: String?
+    var newPassword: String
+}
+
+/// `POST /api/auth/device/start`.
+struct DeviceCodeStartRequest: Encodable {
+    var client: String
+    var device: String
+    var deviceId: String
+    var clientVersion: String
+    var platform = "ios"
+}
+
+/// The code to approve on another device.
+struct DeviceCodeStart: Decodable, Equatable {
+    /// Secret the app polls with; never shown.
+    var deviceCode: String
+    /// What the user types, e.g. `ACDE-FGHJ`.
+    var userCode: String
+    /// Seconds between polls.
+    var interval: Int?
+}
+
+/// `POST /api/auth/device/token`.
+struct DeviceCodeTokenRequest: Encodable {
+    var deviceCode: String
+    /// Asks for a session that the app renews by itself.
+    var refresh = true
+}
+
+/// One poll of a device code.
+enum DevicePoll {
+    /// Not decided yet: poll again after the interval.
+    case pending
+    /// Polled too fast: wait 5 s longer from now on.
+    case slowDown
+    case denied
+    case expired
+    case approved(LoginResponse)
 }
 
 struct LanguageRequest: Encodable {

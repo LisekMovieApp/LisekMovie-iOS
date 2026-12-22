@@ -20,7 +20,6 @@
 "error_invalid_address" = "This is not a valid address.";
 "error_invalid_credentials" = "Wrong username or password.";
 "error_not_lisek" = "No LisekMovie server answers at this address.";
-"error_password_change" = "This account must change its password. Do it in the web panel, then sign in here.";
 "error_server_not_ready" = "The server is not set up yet. Finish the setup in the web panel.";
 "error_too_many_attempts" = "Too many attempts. Try again later.";
 "error_too_many_attempts_wait" = "Too many attempts. Try again in %@.";
@@ -149,3 +148,25 @@
 "stats_stalls" = "Stalls (2 min)";
 "settings_stats" = "Playback statistics";
 "settings_stats_footer" = "Shows mode, quality, bitrate, buffer and stalls over the video.";
+
+/* Password change, sign-in with a code */
+"password_change" = "Change password";
+"password_change_required" = "The administrator requires a new password before you continue.";
+"password_current" = "Current password";
+"password_new" = "New password";
+"password_repeat" = "Repeat the new password";
+"password_hint" = "At least %ld characters.";
+"password_save" = "Save password";
+"password_changed" = "Password changed. Other devices signed in to this account must sign in again.";
+"password_wrong_current" = "The current password is wrong.";
+"password_must_differ" = "The new password must be different from the current one.";
+"password_too_short" = "The new password is too short.";
+"password_current_required" = "Enter the current password.";
+"password_mismatch" = "The new passwords are empty or do not match.";
+"sign_in_with_code" = "Sign in with a code";
+"code_hint" = "On a phone or computer where you are already signed in, open this address and enter the code:";
+"code_scan_hint" = "Or scan the code with the other phone's camera.";
+"code_waiting" = "Waiting for approval… The code is valid for 10 minutes.";
+"code_denied" = "The sign-in was refused.";
+"code_expired" = "The code expired. Try again.";
+"code_unsupported" = "This server does not support signing in with a code. Update the server or use the password.";

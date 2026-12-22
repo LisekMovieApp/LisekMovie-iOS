@@ -48,9 +48,9 @@ struct ApiError: Error {
         return L.f("error_too_many_attempts_wait", Self.waitText(retryAfter))
     }
 
-    /// `45 s`, or whole minutes rounded up: `15 min`.
+    /// `45 s`, or minutes and seconds: `14:37`.
     static func waitText(_ seconds: Int) -> String {
-        seconds < 60 ? "\(seconds) s" : "\((seconds + 59) / 60) min"
+        seconds < 60 ? "\(seconds) s" : String(format: "%d:%02d", seconds / 60, seconds % 60)
     }
 }
 
@@ -140,14 +140,19 @@ final class ApiClient {
 
     private let renewer: SessionRenewer
 
-    init(info: ClientInfo, configuration: URLSessionConfiguration = .default, keeper: TokenKeeper = KeychainTokens()) {
+    init(
+        info: ClientInfo,
+        configuration: URLSessionConfiguration = .default,
+        keeper: TokenKeeper = KeychainTokens(),
+        clock: @escaping @Sendable () -> ContinuousClock.Instant = { ContinuousClock.now }
+    ) {
         self.info = info
         let config = configuration
         config.timeoutIntervalForRequest = 20
         config.waitsForConnectivity = false
         let connections = URLSession(configuration: config)
         urlSession = connections
-        renewer = SessionRenewer(keeper: keeper) { refreshToken, base in
+        renewer = SessionRenewer(keeper: keeper, clock: clock) { refreshToken, base in
             guard let url = Self.join(base, "api/auth/refresh") else { throw ApiError(status: 0, code: "bad_url") }
             var request = URLRequest(url: url)
             request.httpMethod = "POST"
@@ -185,6 +190,29 @@ final class ApiClient {
         return try decode(try await send("POST", "api/auth/login", body: encode(body), base: base, authed: false))
     }
 
+    /// `POST /api/auth/device/start`: a short code the user approves on another
+    /// device (`/link` in the web panel). An older server answers 404.
+    func startDeviceCode(_ base: URL) async throws -> DeviceCodeStart {
+        let body = DeviceCodeStartRequest(client: info.client, device: info.device, deviceId: info.deviceId, clientVersion: info.version)
+        return try decode(try await send("POST", "api/auth/device/start", body: encode(body), base: base, authed: false))
+    }
+
+    /// `POST /api/auth/device/token`: one poll. Call it every `interval` seconds
+    /// (plus 5 after `slowDown`).
+    func pollDeviceCode(_ base: URL, _ deviceCode: String) async throws -> DevicePoll {
+        do {
+            let body = try encode(DeviceCodeTokenRequest(deviceCode: deviceCode))
+            return .approved(try decode(try await send("POST", "api/auth/device/token", body: body, base: base, authed: false)))
+        } catch let e as ApiError where e.status == 400 || e.status == 422 {
+            switch e.code {
+            case "authorization_pending": return .pending
+            case "slow_down": return .slowDown
+            case "access_denied": return .denied
+            default: return .expired
+            }
+        }
+    }
+
     // MARK: Signed-in endpoints
 
     func logout() async {
@@ -192,6 +220,21 @@ final class ApiClient {
     }
 
     func me() async throws -> User { try await get("api/auth/me") }
+
+    /// `POST /api/auth/password`. The server ends the old session and answers with a new one.
+    /// `restricted` names a session that is not the current one: a login that must change
+    /// its temporary password first.
+    func changePassword(current: String?, new: String, restricted: Session? = nil) async throws -> LoginResponse {
+        let body = try encode(PasswordRequest(currentPassword: current, newPassword: new))
+        guard let restricted else { return try decode(try await send("POST", "api/auth/password", body: body)) }
+        let headers = ["Authorization": authorization(restricted.token)]
+        return try decode(try await send("POST", "api/auth/password", body: body, base: restricted.baseURL, authed: false, headers: headers))
+    }
+
+    /// The access token of the session lives for `seconds` from now.
+    func expires(_ token: String, in seconds: Int?) async {
+        await renewer.expires(token, in: seconds)
+    }
 
     /// `PUT /api/users/me/language`: the account's interface language (`pl` or `en`).
     func setLanguage(_ language: String) async throws {
@@ -309,13 +352,15 @@ final class ApiClient {
         body: Data? = nil,
         base: URL? = nil,
         authed: Bool = true,
-        contentType: String = "application/json"
+        contentType: String = "application/json",
+        headers: [String: String] = [:]
     ) async throws -> Data {
         guard let root = base ?? session?.baseURL else { throw ApiError(status: 401, code: "missing_token") }
         guard let url = Self.join(root, path) else { throw ApiError(status: 0, code: "bad_url") }
         var request = URLRequest(url: url)
         request.httpMethod = method
         request.setValue("application/json", forHTTPHeaderField: "Accept")
+        for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
         if let body {
             request.httpBody = body
             request.setValue(contentType, forHTTPHeaderField: "Content-Type")
@@ -345,24 +390,33 @@ final class ApiClient {
     /// the token as expired, renews the session and sends the request once more.
     /// Throws `ApiError` when there is no answer.
     private func signed(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
-        guard let current = session else { throw ApiError(status: 401, code: "missing_token") }
+        guard var current = session else { throw ApiError(status: 401, code: "missing_token") }
         func send(_ token: String) async throws -> (Data, HTTPURLResponse) {
             var request = request
             request.setValue(authorization(token), forHTTPHeaderField: "Authorization")
             return try await Self.load(request, urlSession)
         }
+        // Not renewed: the token may still do, and a refusal is handled below.
+        if await renewer.endsSoon(current.token), case .renewed(let token) = await renew(current) { current.token = token }
         let first = try await send(current.token)
         // Other 401 answers (a wrong password) are not about the token.
         guard first.1.statusCode == 401, Self.refusal(first.0, first.1).code == "invalid_token" else { return first }
-        switch await renewer.renew(current) {
-        case .renewed(let token):
-            await MainActor.run {
-                if session?.server.id == current.server.id, session?.token == current.token { session?.token = token }
-            }
-            return try await send(token)
+        switch await renew(current) {
+        case .renewed(let token): return try await send(token)
         case .failed(let error): throw error
         case .refused: return first
         }
+    }
+
+    /// Renews the session; the current one goes on with the new token.
+    private func renew(_ old: Session) async -> SessionRenewer.Outcome {
+        let outcome = await renewer.renew(old)
+        if case .renewed(let token) = outcome {
+            await MainActor.run {
+                if session?.server.id == old.server.id, session?.token == old.token { session?.token = token }
+            }
+        }
+        return outcome
     }
 
     /// A picture of the signed-in server, or nil. Other servers never get the session header.

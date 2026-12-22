@@ -4,6 +4,7 @@ import SwiftUI
 struct SettingsView: View {
     @EnvironmentObject private var app: AppModel
     @State private var confirmLogout = false
+    @State private var changingPassword = false
     /// The server takes bug reports (`bug_reports` in `/api/client/hello`).
     @State private var reports = false
     @AppStorage(PlaybackController.statsKey) private var playerStats = false
@@ -20,6 +21,7 @@ struct SettingsView: View {
                 row(L.t("field_username"), app.user?.username ?? app.session?.username ?? "")
                 row(L.t("field_server"), app.session?.server.url ?? "")
                 if let v = app.session?.server.version { row(L.t("server_version"), v) }
+                Button(L.t("password_change")) { changingPassword = true }
             }
             .listRowBackground(Theme.surface)
 
@@ -61,6 +63,12 @@ struct SettingsView: View {
                 Text(L.t("about_dev_notice")).foregroundColor(Theme.gold)
             }
             .listRowBackground(Theme.surface)
+        }
+        .navigationDestination(isPresented: $changingPassword) {
+            PasswordView {
+                changingPassword = false
+                app.alert = L.t("password_changed")
+            }
         }
         .task(id: app.session?.baseURL) {
             reports = await app.api.features().contains(BugReports.feature)

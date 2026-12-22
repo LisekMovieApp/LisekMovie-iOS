@@ -31,8 +31,8 @@ final class AddressesTests: XCTestCase {
 
     func testWaitText() {
         XCTAssertEqual(ApiError.waitText(45), "45 s")
-        XCTAssertEqual(ApiError.waitText(60), "1 min")
-        XCTAssertEqual(ApiError.waitText(61), "2 min")
-        XCTAssertEqual(ApiError.waitText(900), "15 min")
+        XCTAssertEqual(ApiError.waitText(60), "1:00")
+        XCTAssertEqual(ApiError.waitText(61), "1:01")
+        XCTAssertEqual(ApiError.waitText(877), "14:37")
     }
 }

@@ -93,6 +93,54 @@ final class SessionRenewalTests: XCTestCase {
         XCTAssertEqual(unauthorized, 1)
     }
 
+    func testTokenIsRenewedShortlyBeforeItsEnd() async throws {
+        let clock = TestClock()
+        let keeper = self.keeper!
+        let base = try XCTUnwrap(api.session?.baseURL)
+        let renewer = SessionRenewer(keeper: keeper, clock: { clock.now }) { _, _ in
+            LoginResponse(token: "new", refreshToken: "r2", expiresIn: 3600, user: nil)
+        }
+        await renewer.expires("old", in: 3600)
+        clock.pass(seconds: 3500)
+        var due = await renewer.endsSoon("old")
+        XCTAssertFalse(due)
+        clock.pass(seconds: 11)
+        due = await renewer.endsSoon("other")
+        XCTAssertFalse(due)
+        due = await renewer.endsSoon("old")
+        XCTAssertTrue(due)
+        // Asked again only later, should the renewal fail.
+        due = await renewer.endsSoon("old")
+        XCTAssertFalse(due)
+        clock.pass(seconds: 30)
+        due = await renewer.endsSoon("old")
+        XCTAssertTrue(due)
+        let session = Session(server: ServerEntry(id: "a", name: "A", url: ""), baseURL: base, token: "old", username: "ola")
+        guard case .renewed("new") = await renewer.renew(session) else { return XCTFail("not renewed") }
+        clock.pass(seconds: 3511)
+        due = await renewer.endsSoon("new")
+        XCTAssertTrue(due)
+        await renewer.expires("short", in: 120)
+        clock.pass(seconds: 119)
+        due = await renewer.endsSoon("short")
+        XCTAssertFalse(due)
+    }
+
+    func testKnownEndRenewsBeforeTheCall() async throws {
+        let clock = TestClock()
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [FakeServer.self]
+        let session = api.session
+        api = ApiClient(info: api.info, configuration: config, keeper: keeper, clock: { clock.now })
+        api.session = session
+        await api.expires("old", in: 3600)
+        clock.pass(seconds: 3600)
+        _ = try await api.libraries()
+        XCTAssertEqual(FakeServer.refreshes.count, 1)
+        XCTAssertEqual(FakeServer.headers.count, 1, "the old token is not tried")
+        XCTAssertEqual(api.session?.token, "new")
+    }
+
     func testOtherServersNeverGetTheHeader() async throws {
         _ = await api.picture(try XCTUnwrap(URL(string: "https://pictures.example.com/a.jpg")))
         XCTAssertEqual(FakeServer.headers, [nil])
@@ -100,14 +148,12 @@ final class SessionRenewalTests: XCTestCase {
     }
 }
 
-private final class MemoryTokens: TokenKeeper, @unchecked Sendable {
+private final class TestClock: @unchecked Sendable {
     private let lock = NSLock()
-    private var kept: SessionTokens?
+    private var time = ContinuousClock.now
 
-    init(_ tokens: SessionTokens) { kept = tokens }
-
-    func tokens(for serverId: String) -> SessionTokens? { lock.withLock { kept } }
-    func save(_ tokens: SessionTokens?, for serverId: String) { lock.withLock { kept = tokens } }
+    var now: ContinuousClock.Instant { lock.withLock { time } }
+    func pass(seconds: Int) { lock.withLock { time = time + .seconds(seconds) } }
 }
 
 /// Answers every request of the test's `URLSession`; knows the token `new`.
@@ -145,7 +191,7 @@ private final class FakeServer: URLProtocol {
 
     override func startLoading() {
         if request.url?.path == "/api/auth/refresh" {
-            let body = Self.body(of: request)
+            let body = StubServer.body(of: request)
             Self.lock.withLock { Self.state.refreshes.append(body) }
             Thread.sleep(forTimeInterval: Self.refreshDelay)
             answer(Self.refreshAnswer ?? .status(200, #"{"token":"new","refresh_token":"r2","expires_in":3600,"user":null}"#))
@@ -168,20 +214,5 @@ private final class FakeServer: URLProtocol {
             client?.urlProtocol(self, didLoad: Data(body.utf8))
             client?.urlProtocolDidFinishLoading(self)
         }
-    }
-
-    /// `URLSession` hands the body to a protocol as a stream.
-    private static func body(of request: URLRequest) -> String {
-        guard let stream = request.httpBodyStream else { return String(decoding: request.httpBody ?? Data(), as: UTF8.self) }
-        stream.open()
-        defer { stream.close() }
-        var data = Data()
-        var buffer = [UInt8](repeating: 0, count: 1024)
-        while true {
-            let count = stream.read(&buffer, maxLength: buffer.count)
-            guard count > 0 else { break }
-            data.append(contentsOf: buffer[0..<count])
-        }
-        return String(decoding: data, as: UTF8.self)
     }
 }

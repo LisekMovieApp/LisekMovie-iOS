@@ -118,35 +118,67 @@ final class AppModel: ObservableObject {
         return true
     }
 
-    /// Signs in; throws a message for the user.
-    func login(_ server: ServerEntry, username: String, password: String) async throws {
+    /// Signs in with a password; throws a message for the user. Not nil: a session
+    /// that must set a new password first (`changePassword`).
+    func login(_ server: ServerEntry, username: String, password: String) async throws -> Session? {
         guard let base = server.baseURL else { throw UserMessage(L.t("error_invalid_address")) }
-        let response: LoginResponse
         do {
-            response = try await api.login(base, username: username, password: password)
+            return signedIn(server, try await api.login(base, username: username, password: password), username: username)
         } catch let e as ApiError {
-            throw UserMessage(Self.loginMessage(e))
+            throw Self.loginProblem(e)
         }
-        if response.user?.mustChangePassword == true {
-            // The restricted session can only change the password: end it.
-            let previous = api.session
-            api.session = Session(server: server, baseURL: base, token: response.token, username: username)
-            await api.logout()
-            api.session = previous
-            throw UserMessage(L.t("error_password_change"))
-        }
+    }
+
+    /// Opens the session that `response` started, unless it may only change the
+    /// password: then it is returned.
+    func signedIn(_ server: ServerEntry, _ response: LoginResponse, username: String) -> Session? {
+        guard let base = server.baseURL else { return nil }
         var entry = server
         entry.username = response.user?.username ?? username
+        let started = Session(server: entry, baseURL: base, token: response.token, username: entry.username ?? username)
+        if response.user?.mustChangePassword == true { return started }
         ServerStore.setTokens(SessionTokens(access: response.token, refresh: response.refreshToken), for: server.id)
-        begin(Session(server: entry, baseURL: base, token: response.token, username: entry.username ?? username))
+        Task { await api.expires(response.token, in: response.expiresIn) }
+        begin(started)
         if let user = response.user { apply(user) }
+        return nil
+    }
+
+    /// Sets a new password: of the signed-in account, or of a `restricted` session, which
+    /// becomes the signed-in one. Throws a message for the user.
+    func changePassword(current: String?, new: String, restricted: Session? = nil) async throws {
+        do {
+            let response = try await api.changePassword(current: current, new: new, restricted: restricted)
+            if let restricted {
+                if signedIn(restricted.server, response, username: restricted.username) != nil {
+                    throw UserMessage(L.t("error_generic"))
+                }
+            } else if var renewed = api.session {
+                // The server replaced the session: keep the new tokens.
+                ServerStore.setTokens(SessionTokens(access: response.token, refresh: response.refreshToken), for: renewed.server.id)
+                await api.expires(response.token, in: response.expiresIn)
+                renewed.token = response.token
+                api.session = renewed
+            }
+        } catch let e as ApiError {
+            switch e.code {
+            case "incorrect_current_password"?: throw UserMessage(L.t("password_wrong_current"))
+            case "password_must_differ"?: throw UserMessage(L.t("password_must_differ"))
+            case "invalid_password"?: throw UserMessage(L.t("password_too_short"))
+            default: throw UserMessage(e)
+            }
+        }
+    }
+
+    static func loginProblem(_ e: ApiError) -> UserMessage {
+        let limited = e.status == 429 || e.code == "account_locked"
+        return limited ? UserMessage(e) : UserMessage(loginMessage(e))
     }
 
     private static func loginMessage(_ e: ApiError) -> String {
         switch (e.status, e.code) {
         case (0, _): return e.userMessage
         case (401, _): return L.t("error_invalid_credentials")
-        case (429, _), (_, "account_locked"?): return e.limitMessage
         case (503, _): return L.t("error_server_not_ready")
         case (_, "decode"?): return L.t("error_not_lisek")
         default: return L.t("error_generic")
@@ -195,10 +227,4 @@ final class AppModel: ObservableObject {
         switchServer()
         alert = L.t("session_expired")
     }
-}
-
-/// An error whose text is shown to the user as is.
-struct UserMessage: Error {
-    let text: String
-    init(_ text: String) { self.text = text }
 }
