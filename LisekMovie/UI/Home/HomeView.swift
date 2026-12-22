@@ -7,6 +7,9 @@ struct HomeView: View {
     @State private var feed: HomeFeed?
     @State private var continueWatching: [WatchState] = []
     @State private var failed = false
+    /// The server keeps players together (feature `syncplay`).
+    @State private var canWatchTogether = false
+    @State private var joining = false
     @State private var requestedRefresh = 0
     @State private var finishedRefresh: Int?
     /// The "still in development" card was closed (shown once, until then).
@@ -25,7 +28,15 @@ struct HomeView: View {
         .screen()
         .toolbar {
             ToolbarItem(placement: .principal) { Logo(height: 26) }
+            ToolbarItem(placement: .primaryAction) {
+                if canWatchTogether {
+                    Button { joining = true } label: { Image(systemName: "person.2") }
+                        .accessibilityLabel(L.t("together_menu"))
+                }
+            }
         }
+        .sheet(isPresented: $joining) { JoinRoomView() }
+        .task { canWatchTogether = await app.api.has(Together.feature) }
         .navigationBarTitleDisplayMode(.inline)
         .task(id: requestedRefresh) {
             let revision = requestedRefresh

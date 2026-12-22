@@ -43,7 +43,7 @@ final class ScreenTests: XCTestCase {
         case "/api/media/lost":
             return (200, #"{"id":"lost","item_type":"movie","title":"Zgubiony film","year":2021}"#)
         case "/api/media/lost/state": return (200, #"{"watched":false,"favorite":false}"#)
-        case "/api/client/hello": return (200, #"{"product":"lisek-server","features":["file_status"]}"#)
+        case "/api/client/hello": return (200, #"{"product":"lisek-server","features":["file_status","syncplay"]}"#)
         case "/api/media/lost/file-status": return (200, #"{"state":"missing","missing_since":"2026-12-21T09:00:00Z"}"#)
         case "/api/media/film/file-status":
             return (200, #"{"state":null,"reuploaded_at":"2026-12-21T09:00:00Z","reupload_change":{"before":{"height":720,"size":1500000000,"video_codec":"h264","duration":5400},"after":{"height":1080,"size":4200000000,"video_codec":"hevc","duration":5400.4}}}"#)
@@ -51,6 +51,8 @@ final class ScreenTests: XCTestCase {
             return (200, #"{"reuploaded":[{"id":"film","series_item_id":null}],"missing":["lost"]}"#)
         case "/api/libraries/films/items":
             return (200, #"{"items":[{"id":"film","item_type":"movie","title":"Lis i noc"},{"id":"lost","item_type":"movie","title":"Zgubiony film"},{"id":"x","item_type":"movie","title":"Zwykły film"}],"total":3}"#)
+        case "/api/syncplay/rooms": return (201, #"{"code":"LSK234"}"#)
+        case "/api/syncplay/rooms/LSK234": return (200, #"{"code":"LSK234","item_id":"film","title":"Lis i noc","playing":false,"position":0,"members":[]}"#)
         case "/api/me/access": return (200, #"{"can_download":true}"#)
         case "/api/media/film/download-ticket":
             return (200, #"{"url":"/x","file_name":"Lis_i_noc_(2024).mkv","size_bytes":1000}"#)
@@ -129,6 +131,12 @@ final class ScreenTests: XCTestCase {
         XCTAssertEqual(app.fileMarks.of("lost"), .missing)
         let films = try library("films", "Filmy", "movies")
         try await draw("d-marks", NavigationStack { LibraryView(library: films).withRoutes() }.environment(\.fileMarks, app.fileMarks), app)
+    }
+
+    func testWatchingTogether() async throws {
+        let app = model()
+        try await draw("e-share-room", ShareRoomView(itemId: "film"), app)
+        try await draw("f-join-room", JoinRoomView(), app)
     }
 
     func testMusicAndAudiobooks() async throws {

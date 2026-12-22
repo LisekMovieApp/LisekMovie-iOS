@@ -44,13 +44,19 @@ final class PlaybackController: VideoPlayback {
         subtitles.restart = { [weak self] in self?.startAgain() }
     }
 
-    func start(itemId: String, startOver: Bool) {
+    /// Watching together; nil: alone, and nothing below acts differently.
+    private(set) var room: WatchTogether?
+
+    func join(_ code: String) { room = WatchTogether(code, api, self) }
+
+    /// `at`: from here instead of the saved place.
+    func start(itemId: String, startOver: Bool, at: Double? = nil) {
         subtitles.forget()
         pickedAudio = nil
         Task {
             let response: StartResponse
             do {
-                response = try await api.startPlayback(itemId, request(startAt: startOver ? 0 : nil))
+                response = try await api.startPlayback(itemId, request(startAt: at ?? (startOver ? 0 : nil)))
             } catch {
                 onFail?((error as? ApiError)?.userMessage)
                 return
@@ -169,12 +175,32 @@ final class PlaybackController: VideoPlayback {
     private func begin() {
         guard !closed, session != nil else { return }
         started = true
-        player.play()
+        if let follower = room?.follower {
+            // A room says whether the video plays, and from where.
+            if follower.opening() { player.play() }
+            follower.ready()
+        } else {
+            player.play()
+        }
         NowPlaying.shared.refresh(self)
+    }
+
+    override func seek(to seconds: Double) {
+        super.seek(to: seconds)
+        if canControl { room?.follower.moved(to: seconds) }
+    }
+
+    private func tellRoom(_ status: AVPlayer.TimeControlStatus) {
+        guard let follower = room?.follower else { return }
+        // The end of the film is nobody's pause.
+        if status == .paused, lengthSeconds > 0, position > lengthSeconds - 1 { return }
+        follower.playingChanged(status != .paused)
+        if status == .playing { follower.ready() }
     }
 
     override func statusChanged(_ status: AVPlayer.TimeControlStatus) {
         guard started, !closed, session != nil else { return }
+        tellRoom(status)
         switch status {
         case .playing:
             stallSince = nil
@@ -291,7 +317,7 @@ final class PlaybackController: VideoPlayback {
         }
     }
 
-    private func showNotice(_ text: String) {
+    func showNotice(_ text: String) {
         notice = (text, Date().addingTimeInterval(6))
         showOverlay(text)
     }
@@ -446,6 +472,11 @@ final class PlaybackController: VideoPlayback {
         report("ended")
         session = nil
         heartbeat?.cancel()
+        // A room plays one film or episode.
+        if room != nil {
+            onFinish?()
+            return
+        }
         Task {
             let next = try? await api.nextEpisode(finished.itemId)
             guard !closed else { return }
@@ -463,6 +494,7 @@ final class PlaybackController: VideoPlayback {
         heartbeat?.cancel()
         monitor?.cancel()
         reconnecting?.cancel()
+        room?.leave()
         if session != nil { report("stop") }
         clearItemObservers()
         subtitles.clear()
@@ -484,6 +516,17 @@ final class PlaybackController: VideoPlayback {
         item.extendedLanguageTag = "und"
         return item.copy() as! AVMetadataItem
     }
+}
+
+extension PlaybackController: FollowingPlayer {
+    var isOpen: Bool { canControl }
+    var isGoing: Bool { isPlaying }
+    var place: Double { currentSeconds }
+    var length: Double { lengthSeconds }
+
+    /// Moves the player without telling the room.
+    func follow(to seconds: Double) { move(to: seconds) }
+    func follow(playing: Bool) { playing ? player.play() : player.pause() }
 }
 
 /// The system player screen; closing it ends the playback.
@@ -510,12 +553,13 @@ enum PlayerPresenter {
     }
 
     /// Opens the player screen for `playback`.
-    static func present(_ app: AppModel, _ playback: VideoPlayback) -> Bool {
+    /// `own`: in the app's own player also when the system's is chosen in the settings.
+    static func present(_ app: AppModel, _ playback: VideoPlayback, own: Bool = false) -> Bool {
         // One video at a time: the one in the small window makes room.
         VideoViewController.floating?.finish()
         guard let top = topViewController() else { return false }
         let vc: UIViewController
-        if UserDefaults.standard.bool(forKey: systemPlayerKey) {
+        if !own, UserDefaults.standard.bool(forKey: systemPlayerKey) {
             vc = systemPlayer(playback)
         } else {
             let previews = TrickplayImages(api: app.api)

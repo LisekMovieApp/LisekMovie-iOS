@@ -103,6 +103,10 @@ class VideoPlayback: ObservableObject, Playback {
 
     func seek(to seconds: Double) {
         guard canControl, canSeek else { return }
+        move(to: seconds)
+    }
+
+    func move(to seconds: Double) {
         self.seconds = seconds
         player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
     }

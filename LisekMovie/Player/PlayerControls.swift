@@ -86,6 +86,15 @@ struct PlayerControls: View {
             }
             Spacer()
             if let playback = controller as? PlaybackController {
+                if let link = playback.room?.link {
+                    ShareLink(item: link) {
+                        Image(systemName: "person.2.fill")
+                            .font(.system(size: 18, weight: .semibold))
+                            .foregroundColor(Theme.gold)
+                            .frame(minWidth: 44, minHeight: 44)
+                    }
+                    .accessibilityLabel(L.t("together_send"))
+                }
                 ServerTracksMenu(controller: playback, subtitles: playback.subtitles)
             } else {
                 TracksMenu(player: controller.player)

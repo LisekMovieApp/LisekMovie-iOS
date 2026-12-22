@@ -43,7 +43,8 @@ final class VideoViewController: UIViewController {
             pip?.delegate = self
             // Leaving the app while the video plays.
             pip?.canStartPictureInPictureAutomaticallyFromInline = true
-            pip?.requiresLinearPlayback = !controller.canSeek
+            // Its own jump buttons would go past the room.
+            pip?.requiresLinearPlayback = !controller.canSeek || (controller as? PlaybackController)?.room != nil
         }
         let float: (() -> Void)? = pip == nil ? nil : { [weak self] in self?.pip?.startPictureInPicture() }
         let controls = UIHostingController(rootView: PlayerControls(
@@ -126,6 +127,14 @@ final class VideoViewController: UIViewController {
 }
 
 extension VideoViewController: AVPictureInPictureControllerDelegate {
+    func pictureInPictureControllerWillStartPictureInPicture(_ controller: AVPictureInPictureController) {
+        floatStarted(inApp: false)
+    }
+
+    func pictureInPictureController(_ controller: AVPictureInPictureController, failedToStartPictureInPictureWithError error: Error) {
+        floatStopped()
+    }
+
     func pictureInPictureControllerDidStartPictureInPicture(_ controller: AVPictureInPictureController) {
         floatStarted(inApp: UIApplication.shared.applicationState == .active)
     }

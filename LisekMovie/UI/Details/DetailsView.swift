@@ -17,6 +17,9 @@ struct DetailsView: View {
     @State private var season: Int?
     @State private var episodes: [Episode] = []
     @State private var failed = false
+    /// The server keeps players together (feature `syncplay`).
+    @State private var canWatchTogether = false
+    @State private var together: TogetherItem?
 
     var body: some View {
         Group {
@@ -31,6 +34,8 @@ struct DetailsView: View {
         .screen()
         .navigationBarTitleDisplayMode(.inline)
         .task { if item == nil { await load() } }
+        .task { canWatchTogether = await app.api.has(Together.feature) }
+        .sheet(item: $together) { ShareRoomView(itemId: $0.id) }
         .onReceive(NotificationCenter.default.publisher(for: .lisekPlaybackEnded)) { _ in
             Task {
                 try? await Task.sleep(nanoseconds: 800_000_000)
@@ -212,6 +217,12 @@ struct DetailsView: View {
                     if !missing { DownloadButton(make: { newDownload(item) }, itemId: item.id) }
                 }
             }
+            if !item.isSeries, !missing, canWatchTogether {
+                Button { together = TogetherItem(id: item.id) } label: {
+                    Label(L.t("together_watch"), systemImage: "person.2.fill")
+                }
+                .buttonStyle(SoftButtonStyle())
+            }
             if !item.isSeries { FormatNote(itemId: item.id) }
             if resuming, let state {
                 VStack(alignment: .leading, spacing: 4) {
@@ -309,6 +320,13 @@ struct DetailsView: View {
                             .buttonStyle(.plain)
                             .disabled(missing)
                             .accessibilityHint(missing ? L.t("file_play_unavailable") : "")
+                            .contextMenu {
+                                if canWatchTogether, !missing {
+                                    Button { together = TogetherItem(id: episode.id) } label: {
+                                        Label(L.t("together_watch"), systemImage: "person.2.fill")
+                                    }
+                                }
+                            }
                             if !missing { DownloadButton(make: { newDownload(episode) }, itemId: episode.id) }
                         }
                     }

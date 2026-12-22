@@ -385,3 +385,26 @@
 "file_size" = "Size";
 "file_codec" = "Codec";
 "file_length" = "Length";
+
+/* Watching together */
+"together_title" = "Watch together";
+"together_watch" = "Watch with others";
+"together_menu" = "Join a room";
+"together_opening" = "Opening a room…";
+"together_share" = "Send this link (or the code) to the people you want to watch with:";
+"together_send" = "Send link";
+"together_how" = "Everyone who joins sees the same moment: play, pause and seeking are shared. Each viewer needs their own account.";
+"together_start" = "Start watching";
+"together_ask_code" = "Type the room code, or paste the link somebody sent you:";
+"together_code" = "Room code";
+"together_join" = "Join";
+"together_room" = "Room %1$@";
+"together_connecting" = "Connecting to the room…";
+"together_played" = "%1$@ resumed";
+"together_paused" = "%1$@ paused";
+"together_moved" = "%1$@ jumped";
+"together_not_found" = "This room does not exist any more.";
+"together_full" = "This room is full.";
+"together_sign_in" = "Sign in again to join.";
+"together_too_many" = "Too many rooms are open on the server. Try again later.";
+"together_wrong_code" = "A room code has six letters and digits.";
