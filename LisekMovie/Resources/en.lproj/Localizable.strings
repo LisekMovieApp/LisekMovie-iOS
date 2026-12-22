@@ -195,3 +195,22 @@
 /* Servers on the home network */
 "servers_found_title" = "Found on your network";
 "servers_found_none" = "Looking for servers… If none shows up, type the address.";
+
+/* Downloads */
+"downloads_title" = "Downloads";
+"download" = "Download";
+"download_retry" = "Retry download";
+"download_queued" = "Waiting to download";
+"download_progress" = "%@ of %@";
+"download_waiting" = "Paused: no connection to the server";
+"download_failed" = "Download failed";
+"download_not_allowed" = "Downloads are turned off for this account";
+"download_format" = "The iPhone cannot play this file without the server (%@). MP4 and MOV films can be downloaded; watch this one with a connection.";
+"download_no_space" = "Not enough free space on the phone.";
+"download_delete" = "Delete download";
+"download_cancel" = "Cancel download";
+"download_delete_title" = "Delete %@?";
+"download_delete_body" = "The file is removed from this phone. Your progress stays on the server.";
+"downloads_space" = "Used %@ · free %@";
+"downloads_empty" = "Nothing downloaded yet. Use Download on a film or an episode to watch it without a connection.";
+"downloads_not_synced" = "Progress not sent yet";

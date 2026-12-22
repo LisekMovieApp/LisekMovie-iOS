@@ -195,6 +195,7 @@ struct DetailsView: View {
                     }
                     .buttonStyle(SoftButtonStyle())
                     .accessibilityLabel(L.t("watched"))
+                    DownloadButton(make: { newDownload(item) }, itemId: item.id)
                 }
             }
             if resuming, let state {
@@ -204,6 +205,22 @@ struct DetailsView: View {
                 }
             }
         }
+    }
+
+    private func newDownload(_ item: MediaItem) -> Download? {
+        guard let server = app.session?.server.id else { return nil }
+        return Download(
+            itemId: item.id, serverId: server, title: item.displayTitle,
+            season: item.season, episode: item.episode, imagePath: item.posterUrl
+        )
+    }
+
+    private func newDownload(_ episode: Episode) -> Download? {
+        guard let server = app.session?.server.id else { return nil }
+        return Download(
+            itemId: episode.id, serverId: server, title: episode.title ?? "", seriesTitle: item?.displayTitle,
+            season: season, episode: episode.episode, imagePath: item?.posterUrl
+        )
     }
 
     /// The first season with something unwatched, else the first one (as the web panel).
@@ -267,12 +284,15 @@ struct DetailsView: View {
                 }
                 LazyVStack(spacing: 14) {
                     ForEach(episodes) { episode in
-                        Button {
-                            PlayerPresenter.play(app, itemId: episode.id)
-                        } label: {
-                            EpisodeRow(episode: episode)
+                        HStack(spacing: 8) {
+                            Button {
+                                PlayerPresenter.play(app, itemId: episode.id)
+                            } label: {
+                                EpisodeRow(episode: episode)
+                            }
+                            .buttonStyle(.plain)
+                            DownloadButton(make: { newDownload(episode) }, itemId: episode.id)
                         }
-                        .buttonStyle(.plain)
                     }
                 }
             }

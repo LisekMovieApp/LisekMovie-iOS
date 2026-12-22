@@ -195,3 +195,22 @@
 /* Servers on the home network */
 "servers_found_title" = "Znalezione w Twojej sieci";
 "servers_found_none" = "Szukam serwerów… Jeśli nic się nie pojawi, wpisz adres.";
+
+/* Downloads */
+"downloads_title" = "Pobrane";
+"download" = "Pobierz";
+"download_retry" = "Ponów pobieranie";
+"download_queued" = "Czeka na pobranie";
+"download_progress" = "%@ z %@";
+"download_waiting" = "Wstrzymane: brak połączenia z serwerem";
+"download_failed" = "Nie udało się pobrać";
+"download_not_allowed" = "Pobieranie jest wyłączone dla tego konta";
+"download_format" = "iPhone nie odtworzy tego pliku bez serwera (%@). Pobrać można filmy MP4 i MOV, ten oglądaj z połączeniem.";
+"download_no_space" = "Za mało wolnego miejsca w telefonie.";
+"download_delete" = "Usuń pobrany plik";
+"download_cancel" = "Anuluj pobieranie";
+"download_delete_title" = "Usunąć %@?";
+"download_delete_body" = "Plik zostanie usunięty z telefonu. Postęp oglądania zostaje na serwerze.";
+"downloads_space" = "Zajęte %@ · wolne %@";
+"downloads_empty" = "Nic jeszcze nie pobrano. Użyj „Pobierz” przy filmie lub odcinku, żeby oglądać bez połączenia.";
+"downloads_not_synced" = "Postęp jeszcze niewysłany";

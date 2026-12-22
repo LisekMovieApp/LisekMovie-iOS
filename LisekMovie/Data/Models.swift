@@ -337,6 +337,21 @@ struct NextEpisode: Decodable {
     var title: String?
 }
 
+// MARK: - Downloads
+
+/// `GET /api/me/access`: what this account may do.
+struct MyAccess: Decodable {
+    var canDownload: Bool?
+}
+
+/// `POST /api/media/{id}/download-ticket`: an address for the original file that needs no
+/// sign-in header, for some hours.
+struct DownloadTicket: Decodable {
+    var url: String
+    var fileName: String?
+    var sizeBytes: Int64?
+}
+
 // MARK: - Search
 
 struct EpisodeHit: Decodable, Identifiable, Hashable {

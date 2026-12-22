@@ -323,6 +323,14 @@ final class ApiClient {
         }
     }
 
+    // MARK: Downloads
+
+    func access() async throws -> MyAccess { try await get("api/me/access") }
+
+    func downloadTicket(_ itemId: String) async throws -> DownloadTicket {
+        try decode(try await send("POST", "api/media/\(seg(itemId))/download-ticket", body: Data("{}".utf8)))
+    }
+
     // MARK: URLs
 
     /// Absolute URL of a server-relative path (`poster_url`, `stream_url`, ...).

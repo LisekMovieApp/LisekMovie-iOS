@@ -5,7 +5,7 @@ import SwiftUI
 /// The app's own controls over a video: with previews on the seek bar, which the system's
 /// player screen cannot show.
 struct PlayerControls: View {
-    @ObservedObject var controller: PlaybackController
+    @ObservedObject var controller: VideoPlayback
     @ObservedObject var previews: TrickplayImages
     let close: () -> Void
     let fill: (Bool) -> Void
@@ -309,11 +309,11 @@ final class PlayerPicture: UIView {
 
 /// The full-screen player: the picture under `PlayerControls`.
 final class VideoViewController: UIViewController {
-    private let controller: PlaybackController
+    private let controller: VideoPlayback
     private let previews: TrickplayImages
     private let picture = PlayerPicture()
 
-    init(_ controller: PlaybackController, previews: TrickplayImages) {
+    init(_ controller: VideoPlayback, previews: TrickplayImages) {
         self.controller = controller
         self.previews = previews
         super.init(nibName: nil, bundle: nil)

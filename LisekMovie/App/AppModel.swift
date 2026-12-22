@@ -8,7 +8,7 @@ extension Notification.Name {
 
 /// The tabs of the main screen.
 enum MainTab: Hashable {
-    case home, libraries, search, settings
+    case home, libraries, search, downloads, settings
 }
 
 /// App state: saved servers, the signed-in session and the interface language.
@@ -42,6 +42,7 @@ final class AppModel: ObservableObject {
         servers = ServerStore.load()
         let saved = UserDefaults.standard.string(forKey: "ui_language")
         setLanguage(saved ?? L.deviceLanguage, remember: false)
+        Downloads.shared.app = self
         api.onUnauthorized = { [weak self] in self?.sessionExpired() }
     }
 
@@ -68,6 +69,20 @@ final class AppModel: ObservableObject {
         setLanguage(code)
         guard session != nil else { return }
         Task { try? await api.setLanguage(code) }
+    }
+
+    // MARK: Account
+
+    private var access: (session: String, mayDownload: Bool)?
+
+    /// Whether this account may save films on the phone.
+    func canDownload() async -> Bool {
+        guard let s = session else { return false }
+        let key = s.server.id + "|" + s.username
+        if let access, access.session == key { return access.mayDownload }
+        guard let answer = try? await api.access() else { return false }
+        access = (key, answer.canDownload ?? false)
+        return answer.canDownload ?? false
     }
 
     // MARK: Main screen
@@ -118,6 +133,7 @@ final class AppModel: ObservableObject {
     func deleteServer(_ server: ServerEntry) {
         if session?.server.id == server.id { session = nil; api.session = nil }
         ServerStore.setTokens(nil, for: server.id)
+        Downloads.shared.removeServer(server.id)
         servers.removeAll { $0.id == server.id }
         ServerStore.save(servers)
     }
@@ -214,6 +230,7 @@ final class AppModel: ObservableObject {
         started.server = entry
         api.session = started
         session = started
+        Downloads.shared.refresh()
     }
 
     private func loadUser() async {

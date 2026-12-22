@@ -8,24 +8,13 @@ import UIKit
 /// `play` / `pause` / `seek`, a heartbeat while playing, and `ended` / `stop`.
 /// At the end of an episode the next one starts by itself.
 @MainActor
-final class PlaybackController: NSObject, ObservableObject {
-    let player = AVPlayer()
-
-    // What the screen shows.
-    @Published private(set) var title = ""
-    @Published private(set) var seconds: Double = 0
-    @Published private(set) var playing = false
-    @Published private(set) var waiting = true
-    @Published private(set) var overlay: String?
-    private var clockObserver: Any?
+final class PlaybackController: VideoPlayback {
     private let api: ApiClient
     private var session: StartResponse?
     private var heartbeatSeconds: UInt64 = 10
     private var heartbeat: Task<Void, Never>?
     private var observations: [NSKeyValueObservation] = []
     private var notes: [NSObjectProtocol] = []
-    private var started = false
-    private var closed = false
 
     /// The last session and where it was, to start again after the stream broke.
     private var lastSession: StartResponse?
@@ -40,44 +29,11 @@ final class PlaybackController: NSObject, ObservableObject {
     private var settledFrom = Date()
     private var monitor: Task<Void, Never>?
 
-    /// Called when playback cannot start or fails; the screen closes with this message.
-    var onFail: (@MainActor (String?) -> Void)?
-    /// Called with the id of every video that starts.
-    var onItem: (@MainActor (String) -> Void)?
     private var notice: (text: String, until: Date)?
-    /// Called when the last item ended and there is nothing next.
-    var onFinish: (@MainActor () -> Void)?
 
     init(api: ApiClient) {
         self.api = api
         super.init()
-        player.allowsExternalPlayback = true
-        observations.append(player.observe(\.timeControlStatus, options: [.new]) { [weak self] p, _ in
-            let status = p.timeControlStatus
-            Task { @MainActor in
-                guard let self, self.player.timeControlStatus == status else { return }
-                self.statusChanged(status)
-                self.playing = status != .paused
-                self.updateWaiting()
-                NowPlaying.shared.refresh(self)
-            }
-        })
-        clockObserver = player.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 2), queue: .main) { [weak self] _ in
-            Task { @MainActor in
-                guard let self, self.started else { return }
-                self.seconds = self.position
-            }
-        }
-        NowPlaying.shared.begin(self, isVideo: true)
-    }
-
-    private func updateWaiting() {
-        waiting = !started || player.timeControlStatus == .waitingToPlayAtSpecifiedRate
-    }
-
-    /// Text over the picture: reconnecting, a notice, the statistics; nil hides it.
-    private func showOverlay(_ text: String?) {
-        if overlay != text { overlay = text }
     }
 
     func start(itemId: String, startOver: Bool) {
@@ -126,7 +82,6 @@ final class PlaybackController: NSObject, ObservableObject {
         let resumeAt = response.positionSeconds ?? 0
         title = response.title ?? ""
         seconds = resumeAt
-        updateWaiting()
         onItem?(response.itemId)
         NowPlaying.shared.describe(self, title: title)
 
@@ -202,7 +157,7 @@ final class PlaybackController: NSObject, ObservableObject {
         NowPlaying.shared.refresh(self)
     }
 
-    private func statusChanged(_ status: AVPlayer.TimeControlStatus) {
+    override func statusChanged(_ status: AVPlayer.TimeControlStatus) {
         guard started, !closed, session != nil else { return }
         switch status {
         case .playing:
@@ -404,15 +359,14 @@ final class PlaybackController: NSObject, ObservableObject {
 
     // MARK: Reports
 
-    private var position: Double {
-        let s = player.currentTime().seconds
-        return s.isFinite ? max(s, 0) : 0
+    private var position: Double { currentSeconds }
+
+    override var lengthSeconds: Double {
+        let d = super.lengthSeconds
+        return d > 0 ? d : (session?.durationSeconds ?? 0)
     }
 
-    private var duration: Double {
-        let d = player.currentItem?.duration.seconds ?? .nan
-        return d.isFinite && d > 0 ? d : (session?.durationSeconds ?? 0)
-    }
+    override var canControl: Bool { started && session != nil }
 
     /// Sends one report; the answer sets the heartbeat interval.
     private func report(_ event: String) {
@@ -424,7 +378,7 @@ final class PlaybackController: NSObject, ObservableObject {
         let progress = PlaybackProgress(
             sessionId: s.sessionId,
             positionSeconds: position,
-            durationSeconds: duration > 0 ? duration : (s.durationSeconds ?? 0),
+            durationSeconds: lengthSeconds > 0 ? lengthSeconds : (s.durationSeconds ?? 0),
             paused: player.timeControlStatus != .playing,
             event: event
         )
@@ -454,7 +408,7 @@ final class PlaybackController: NSObject, ObservableObject {
     private func ended() {
         guard let finished = session else { return }
         // Ended long before the end: the connection broke, the film did not end.
-        let expectedDuration = finished.durationSeconds.flatMap { $0 > 0 ? $0 : nil } ?? duration
+        let expectedDuration = finished.durationSeconds.flatMap { $0 > 0 ? $0 : nil } ?? lengthSeconds
         if expectedDuration > 0, max(lastPosition, position) + 30 < expectedDuration {
             beginReconnect()
             return
@@ -474,29 +428,22 @@ final class PlaybackController: NSObject, ObservableObject {
     }
 
     /// The screen closed: final `stop` ends the server session (and stops a transcode).
-    func close() {
+    override func close() {
         guard !closed else { return }
-        closed = true
         heartbeat?.cancel()
         monitor?.cancel()
         reconnecting?.cancel()
         if session != nil { report("stop") }
-        session = nil
-        player.pause()
-        player.replaceCurrentItem(with: nil)
         clearItemObservers()
-        observations.removeAll()
-        if let clockObserver { player.removeTimeObserver(clockObserver) }
-        clockObserver = nil
-        NowPlaying.shared.end(self)
+        super.close()
+        session = nil
         NotificationCenter.default.post(name: .lisekPlaybackEnded, object: nil)
     }
 
     private func clearItemObservers() {
         for note in notes { NotificationCenter.default.removeObserver(note) }
         notes.removeAll()
-        // Keep the player's own observer (the first one).
-        if observations.count > 1 { observations.removeSubrange(1...) }
+        observations.removeAll()
     }
 
     private static func metadata(_ id: AVMetadataIdentifier, _ value: String) -> AVMetadataItem {
@@ -508,28 +455,9 @@ final class PlaybackController: NSObject, ObservableObject {
     }
 }
 
-extension PlaybackController: Playback {
-    var canControl: Bool { started && session != nil }
-    var isPlaying: Bool { player.timeControlStatus != .paused }
-    var canSeek: Bool { true }
-    var currentSeconds: Double { position }
-    var lengthSeconds: Double { duration }
-
-    func resume() { if canControl { player.play() } }
-    func pause() { if canControl { player.pause() } }
-
-    func seek(to seconds: Double) {
-        guard canControl else { return }
-        self.seconds = seconds
-        player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
-    }
-
-    func stop() { onFinish?() }
-}
-
 /// The system player screen; closing it ends the playback.
 final class LisekPlayerViewController: AVPlayerViewController {
-    var controller: PlaybackController?
+    var controller: VideoPlayback?
     var overlayText: AnyCancellable?
 
     override func viewDidDisappear(_ animated: Bool) {
@@ -545,29 +473,35 @@ final class LisekPlayerViewController: AVPlayerViewController {
 @MainActor
 enum PlayerPresenter {
     static func play(_ app: AppModel, itemId: String, startOver: Bool = false) {
-        guard let top = topViewController() else { return }
-        let controller = PlaybackController(api: app.api)
+        let playback = PlaybackController(api: app.api)
+        guard present(app, playback) else { return }
+        playback.start(itemId: itemId, startOver: startOver)
+    }
+
+    /// Opens the player screen for `playback`.
+    static func present(_ app: AppModel, _ playback: VideoPlayback) -> Bool {
+        guard let top = topViewController() else { return false }
         let vc: UIViewController
         if UserDefaults.standard.bool(forKey: systemPlayerKey) {
-            vc = systemPlayer(controller)
+            vc = systemPlayer(playback)
         } else {
             let previews = TrickplayImages(api: app.api)
-            controller.onItem = { [weak previews] in previews?.load($0) }
-            vc = VideoViewController(controller, previews: previews)
+            playback.onItem = { [weak previews] in previews?.load($0) }
+            vc = VideoViewController(playback, previews: previews)
         }
-        controller.onFail = { [weak vc, weak app] message in
+        playback.onFail = { [weak vc, weak app] message in
             vc?.dismiss(animated: true)
             app?.alert = message ?? L.t("player_failed")
         }
-        controller.onFinish = { [weak vc] in vc?.dismiss(animated: true) }
+        playback.onFinish = { [weak vc] in vc?.dismiss(animated: true) }
         top.present(vc, animated: true)
-        controller.start(itemId: itemId, startOver: startOver)
+        return true
     }
 
     /// Setting: the system's player screen instead of the app's own (no seek previews).
     static let systemPlayerKey = "system_player"
 
-    private static func systemPlayer(_ controller: PlaybackController) -> UIViewController {
+    private static func systemPlayer(_ controller: VideoPlayback) -> UIViewController {
         let vc = LisekPlayerViewController()
         vc.controller = controller
         vc.updatesNowPlayingInfoCenter = false

@@ -2,8 +2,17 @@ import AVFoundation
 import UIKit
 import SwiftUI
 
+/// Hands the system's download events over while the app is closed.
+final class AppDelegate: NSObject, UIApplicationDelegate {
+    func application(_ application: UIApplication, handleEventsForBackgroundURLSession identifier: String, completionHandler: @escaping () -> Void) {
+        guard identifier == Downloads.sessionName else { return completionHandler() }
+        Downloads.shared.eventsHandled = completionHandler
+    }
+}
+
 @main
 struct LisekMovieApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @StateObject private var app = AppModel()
 
     init() {
@@ -49,6 +58,7 @@ struct RootView: View {
 
     /// Commands arrive only while the app is on the screen.
     private func updateRemote(_ phase: ScenePhase) {
+        if phase == .active { Downloads.shared.refresh() }
         app.remote.update(serverId: app.session?.server.id, visible: phase != .background)
     }
 }
@@ -67,6 +77,9 @@ struct MainTabs: View {
             NavigationStack { SearchView().withRoutes() }
                 .tabItem { Label(L.t("nav_search"), systemImage: "magnifyingglass") }
                 .tag(MainTab.search)
+            NavigationStack { DownloadsView() }
+                .tabItem { Label(L.t("downloads_title"), systemImage: "arrow.down.circle.fill") }
+                .tag(MainTab.downloads)
             NavigationStack { SettingsView() }
                 .tabItem { Label(L.t("nav_settings"), systemImage: "gearshape.fill") }
                 .tag(MainTab.settings)
