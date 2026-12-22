@@ -63,10 +63,15 @@ final class ScreenTests: XCTestCase {
         }
         // The system leaves web pages out of such pictures: theirs is kept next to it.
         let page = Self.webView(in: window)
-        let text = try await page?.evaluateJavaScript("document.body.innerText") as? String
+        var text = ""
+        // The first web page of a run may take the simulator many seconds.
+        for _ in 0..<80 where page != nil && !text.contains("Akapit 3.") {
+            text = try await page?.evaluateJavaScript("document.body ? document.body.innerText : ''") as? String ?? ""
+            try await Task.sleep(nanoseconds: 500_000_000)
+        }
         let inside = try await page?.takeSnapshot(configuration: nil)
         window.isHidden = true
-        if page != nil { XCTAssertTrue(text?.contains("Akapit 3.") == true, "\(name): \(text ?? "no text")") }
+        if page != nil { XCTAssertTrue(text.contains("Akapit 3."), "\(name): \(text)") }
         XCTAssertGreaterThan(picture.size.width, 100, name)
         guard let folder = ProcessInfo.processInfo.environment["SCREENS"], !folder.isEmpty else { return }
         let place = URL(fileURLWithPath: folder)
