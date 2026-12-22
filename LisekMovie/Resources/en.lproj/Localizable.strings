@@ -170,3 +170,28 @@
 "code_denied" = "The sign-in was refused.";
 "code_expired" = "The code expired. Try again.";
 "code_unsupported" = "This server does not support signing in with a code. Update the server or use the password.";
+
+/* Player controls */
+"close" = "Close";
+"player_play" = "Play";
+"player_pause" = "Pause";
+"player_back" = "Back 10 seconds";
+"player_forward" = "Forward 10 seconds";
+"player_fill" = "Fill the screen";
+"player_position" = "Position";
+"player_position_of" = "%@ of %@";
+"player_audio" = "Audio";
+"player_subtitles" = "Subtitles";
+"player_subtitles_off" = "Off";
+"player_tracks" = "Audio and subtitles";
+"settings_system_player" = "System player";
+"settings_system_player_footer" = "The iPhone's own playback screen instead of the app's. Without previews on the seek bar.";
+
+/* Remote control */
+"remote_message" = "Message from the administrator";
+"remote_warning" = "Warning from the administrator";
+"remote_ok" = "OK";
+
+/* Servers on the home network */
+"servers_found_title" = "Found on your network";
+"servers_found_none" = "Looking for servers… If none shows up, type the address.";

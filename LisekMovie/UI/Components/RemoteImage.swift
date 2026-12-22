@@ -111,7 +111,15 @@ extension ApiClient {
     @MainActor
     func artwork(_ url: URL, target: ArtworkTarget) async -> UIImage? {
         let cache = artworkCache
-        let image = await cache.image(url, target: target) { await self.picture($0) }
+        var smaller: URL?
+        if let base = session?.baseURL {
+            smaller = await hello()?.variant(of: url, base: base, width: target.width, height: target.height)
+        }
+        var image = await cache.image(smaller ?? url, target: target) { await self.picture($0) }
+        // The original when the server could not scale it.
+        if image == nil, smaller != nil, !Task.isCancelled {
+            image = await cache.image(url, target: target) { await self.picture($0) }
+        }
         return cache === artworkCache && !Task.isCancelled ? image : nil
     }
 }

@@ -38,6 +38,11 @@
 	</dict>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>LisekMovie connects to your media server on the home network.</string>
+	<!-- Searching for servers on the home network (Data/ServerFinder.swift). -->
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_lisek._tcp</string>
+	</array>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>

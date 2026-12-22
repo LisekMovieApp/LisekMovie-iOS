@@ -170,3 +170,28 @@
 "code_denied" = "Logowanie zostało odrzucone.";
 "code_expired" = "Kod wygasł. Spróbuj ponownie.";
 "code_unsupported" = "Ten serwer nie obsługuje logowania kodem. Zaktualizuj serwer albo zaloguj się hasłem.";
+
+/* Player controls */
+"close" = "Zamknij";
+"player_play" = "Odtwarzaj";
+"player_pause" = "Pauza";
+"player_back" = "10 sekund wstecz";
+"player_forward" = "10 sekund do przodu";
+"player_fill" = "Wypełnij ekran";
+"player_position" = "Miejsce w filmie";
+"player_position_of" = "%@ z %@";
+"player_audio" = "Dźwięk";
+"player_subtitles" = "Napisy";
+"player_subtitles_off" = "Wyłączone";
+"player_tracks" = "Dźwięk i napisy";
+"settings_system_player" = "Odtwarzacz systemowy";
+"settings_system_player_footer" = "Ekran odtwarzania z iPhone'a zamiast własnego. Bez miniatur na pasku przewijania.";
+
+/* Remote control */
+"remote_message" = "Wiadomość od administratora";
+"remote_warning" = "Ostrzeżenie od administratora";
+"remote_ok" = "OK";
+
+/* Servers on the home network */
+"servers_found_title" = "Znalezione w Twojej sieci";
+"servers_found_none" = "Szukam serwerów… Jeśli nic się nie pojawi, wpisz adres.";

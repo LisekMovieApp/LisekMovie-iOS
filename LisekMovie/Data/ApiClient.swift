@@ -139,6 +139,7 @@ final class ApiClient {
     }()
 
     private let renewer: SessionRenewer
+    private let hellos = HelloCache()
 
     init(
         info: ClientInfo,
@@ -212,6 +213,23 @@ final class ApiClient {
             }
         }
     }
+
+    /// `GET /api/client/hello` on `base`. Older servers answer 404 or the web panel's page.
+    func hello(_ base: URL, timeout: TimeInterval? = nil) async throws -> ClientHello {
+        try decode(try await send("GET", "api/client/hello", base: base, authed: false, timeout: timeout))
+    }
+
+    /// What the active server says about itself, asked once; nil for servers without it.
+    func hello() async -> ClientHello? {
+        guard let base = session?.baseURL else { return nil }
+        return await hellos.hello(base) { [weak self] in try? await self?.hello(base) }
+    }
+
+    /// Whether the active server announces `feature`.
+    func has(_ feature: String) async -> Bool { await hello()?.has(feature) == true }
+
+    /// A WebSocket to the server; `hello` is its first frame.
+    func socket(_ url: URL, hello: String) -> TextConnection { TextSocket(urlSession, url, hello: hello) }
 
     // MARK: Signed-in endpoints
 
@@ -296,6 +314,15 @@ final class ApiClient {
         }
     }
 
+    /// Seek-bar previews; nil when the server has none for this video.
+    func trickplay(_ itemId: String) async throws -> TrickplayManifest? {
+        do {
+            return try await get("api/media/\(seg(itemId))/trickplay")
+        } catch let e as ApiError where e.status == 404 {
+            return nil
+        }
+    }
+
     // MARK: URLs
 
     /// Absolute URL of a server-relative path (`poster_url`, `stream_url`, ...).
@@ -311,15 +338,6 @@ final class ApiClient {
     }
 
     // MARK: Bug reports
-
-    /// The server's feature flags from `/api/client/hello`; empty for servers without it.
-    func features() async -> [String] {
-        guard let base = session?.baseURL else { return [] }
-        guard let data = try? await send("GET", "api/client/hello", base: base, authed: false),
-              let hello = try? Self.decoder.decode(ClientHello.self, from: data),
-              hello.product == "lisek-server" else { return [] }
-        return hello.features ?? []
-    }
 
     /// `POST /api/reports` (feature `bug_reports`): a bug report with an optional JPEG picture.
     func sendBugReport(_ report: BugReportRequest, picture: Data?) async throws -> BugReportCreated {
@@ -353,12 +371,14 @@ final class ApiClient {
         base: URL? = nil,
         authed: Bool = true,
         contentType: String = "application/json",
-        headers: [String: String] = [:]
+        headers: [String: String] = [:],
+        timeout: TimeInterval? = nil
     ) async throws -> Data {
         guard let root = base ?? session?.baseURL else { throw ApiError(status: 401, code: "missing_token") }
         guard let url = Self.join(root, path) else { throw ApiError(status: 0, code: "bad_url") }
         var request = URLRequest(url: url)
         request.httpMethod = method
+        if let timeout { request.timeoutInterval = timeout }
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
         if let body {

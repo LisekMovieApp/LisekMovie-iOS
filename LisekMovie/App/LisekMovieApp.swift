@@ -24,13 +24,14 @@ struct LisekMovieApp: App {
 
 struct RootView: View {
     @EnvironmentObject private var app: AppModel
+    @Environment(\.scenePhase) private var phase
 
     var body: some View {
         Group {
             if app.session == nil {
                 NavigationStack { ServersView() }
             } else {
-                MainTabs()
+                MainTabs().id(app.rebuilt)
             }
         }
         .id(app.language + (app.session?.server.id ?? "-"))
@@ -38,23 +39,37 @@ struct RootView: View {
             let cache = app.api.artworkCache
             Task { await cache.trimMemory() }
         }
+        .onAppear { updateRemote(phase) }
+        .onChange(of: phase) { updateRemote($0) }
+        .onChange(of: app.session?.server.id) { _ in updateRemote(phase) }
         .alert(app.alert ?? "", isPresented: Binding(get: { app.alert != nil }, set: { if !$0 { app.alert = nil } })) {
             Button("OK", role: .cancel) {}
         }
     }
+
+    /// Commands arrive only while the app is on the screen.
+    private func updateRemote(_ phase: ScenePhase) {
+        app.remote.update(serverId: app.session?.server.id, visible: phase != .background)
+    }
 }
 
 struct MainTabs: View {
+    @EnvironmentObject private var app: AppModel
+
     var body: some View {
-        TabView {
+        TabView(selection: $app.tab) {
             NavigationStack { HomeView().withRoutes() }
                 .tabItem { Label(L.t("nav_home"), systemImage: "house.fill") }
+                .tag(MainTab.home)
             NavigationStack { LibrariesView().withRoutes() }
                 .tabItem { Label(L.t("nav_libraries"), systemImage: "rectangle.stack.fill") }
+                .tag(MainTab.libraries)
             NavigationStack { SearchView().withRoutes() }
                 .tabItem { Label(L.t("nav_search"), systemImage: "magnifyingglass") }
+                .tag(MainTab.search)
             NavigationStack { SettingsView() }
                 .tabItem { Label(L.t("nav_settings"), systemImage: "gearshape.fill") }
+                .tag(MainTab.settings)
         }
     }
 }

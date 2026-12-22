@@ -1,5 +1,6 @@
 import AVFoundation
 import AVKit
+import Combine
 import UIKit
 
 /// One playback (LisekMovie-Desktop docs/SERVER_API.md §6): start a server session,
@@ -7,8 +8,16 @@ import UIKit
 /// `play` / `pause` / `seek`, a heartbeat while playing, and `ended` / `stop`.
 /// At the end of an episode the next one starts by itself.
 @MainActor
-final class PlaybackController: NSObject {
+final class PlaybackController: NSObject, ObservableObject {
     let player = AVPlayer()
+
+    // What the screen shows.
+    @Published private(set) var title = ""
+    @Published private(set) var seconds: Double = 0
+    @Published private(set) var playing = false
+    @Published private(set) var waiting = true
+    @Published private(set) var overlay: String?
+    private var clockObserver: Any?
     private let api: ApiClient
     private var session: StartResponse?
     private var heartbeatSeconds: UInt64 = 10
@@ -33,8 +42,8 @@ final class PlaybackController: NSObject {
 
     /// Called when playback cannot start or fails; the screen closes with this message.
     var onFail: (@MainActor (String?) -> Void)?
-    /// Text over the picture: reconnecting, a notice, the statistics; nil hides it.
-    var onOverlay: (@MainActor (String?) -> Void)?
+    /// Called with the id of every video that starts.
+    var onItem: (@MainActor (String) -> Void)?
     private var notice: (text: String, until: Date)?
     /// Called when the last item ended and there is nothing next.
     var onFinish: (@MainActor () -> Void)?
@@ -48,8 +57,27 @@ final class PlaybackController: NSObject {
             Task { @MainActor in
                 guard let self, self.player.timeControlStatus == status else { return }
                 self.statusChanged(status)
+                self.playing = status != .paused
+                self.updateWaiting()
+                NowPlaying.shared.refresh(self)
             }
         })
+        clockObserver = player.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 2), queue: .main) { [weak self] _ in
+            Task { @MainActor in
+                guard let self, self.started else { return }
+                self.seconds = self.position
+            }
+        }
+        NowPlaying.shared.begin(self, isVideo: true)
+    }
+
+    private func updateWaiting() {
+        waiting = !started || player.timeControlStatus == .waitingToPlayAtSpecifiedRate
+    }
+
+    /// Text over the picture: reconnecting, a notice, the statistics; nil hides it.
+    private func showOverlay(_ text: String?) {
+        if overlay != text { overlay = text }
     }
 
     func start(itemId: String, startOver: Bool) {
@@ -96,6 +124,11 @@ final class PlaybackController: NSObject {
         let item = AVPlayerItem(url: url)
         item.externalMetadata = [Self.metadata(.commonIdentifierTitle, response.title ?? "")]
         let resumeAt = response.positionSeconds ?? 0
+        title = response.title ?? ""
+        seconds = resumeAt
+        updateWaiting()
+        onItem?(response.itemId)
+        NowPlaying.shared.describe(self, title: title)
 
         observations.append(item.observe(\.status, options: [.new]) { [weak self] item, _ in
             let status = item.status
@@ -118,6 +151,7 @@ final class PlaybackController: NSObject {
                 self.settledFrom = Date()
                 self.stallSince = nil
                 self.report("seek")
+                NowPlaying.shared.refresh(self)
             }
         })
         // A stream from the server that breaks is brought back, not given up.
@@ -165,6 +199,7 @@ final class PlaybackController: NSObject {
         guard !closed, session != nil else { return }
         started = true
         player.play()
+        NowPlaying.shared.refresh(self)
     }
 
     private func statusChanged(_ status: AVPlayer.TimeControlStatus) {
@@ -203,7 +238,7 @@ final class PlaybackController: NSObject {
         reconnecting = Task { [weak self] in
             guard let self else { return }
             for attempt in 1...Self.reconnectAttempts {
-                self.onOverlay?(L.t("player_reconnecting") + "\n" + L.f("player_reconnect_attempt", attempt, Self.reconnectAttempts))
+                self.showOverlay(L.t("player_reconnecting") + "\n" + L.f("player_reconnect_attempt", attempt, Self.reconnectAttempts))
                 let wait = Self.reconnectDelays[min(attempt - 1, Self.reconnectDelays.count - 1)]
                 try? await Task.sleep(nanoseconds: wait * 1_000_000_000)
                 if Task.isCancelled || self.closed { return }
@@ -214,7 +249,7 @@ final class PlaybackController: NSObject {
                         return
                     }
                     self.reconnecting = nil
-                    self.onOverlay?(nil)
+                    self.showOverlay(nil)
                     self.play(response)
                     self.showNotice(L.t("player_reconnected"))
                     return
@@ -276,18 +311,18 @@ final class PlaybackController: NSObject {
         }
         guard reconnecting == nil else { return }
         if let n = notice, n.until > Date() {
-            onOverlay?(n.text)
+            showOverlay(n.text)
         } else if UserDefaults.standard.bool(forKey: Self.statsKey) {
-            onOverlay?(statsText())
+            showOverlay(statsText())
         } else {
             notice = nil
-            onOverlay?(nil)
+            showOverlay(nil)
         }
     }
 
     private func showNotice(_ text: String) {
         notice = (text, Date().addingTimeInterval(6))
-        onOverlay?(text)
+        showOverlay(text)
     }
 
     /// One step down (1080p, 720p, 480p) after stalls.
@@ -451,6 +486,9 @@ final class PlaybackController: NSObject {
         player.replaceCurrentItem(with: nil)
         clearItemObservers()
         observations.removeAll()
+        if let clockObserver { player.removeTimeObserver(clockObserver) }
+        clockObserver = nil
+        NowPlaying.shared.end(self)
         NotificationCenter.default.post(name: .lisekPlaybackEnded, object: nil)
     }
 
@@ -470,9 +508,29 @@ final class PlaybackController: NSObject {
     }
 }
 
+extension PlaybackController: Playback {
+    var canControl: Bool { started && session != nil }
+    var isPlaying: Bool { player.timeControlStatus != .paused }
+    var canSeek: Bool { true }
+    var currentSeconds: Double { position }
+    var lengthSeconds: Double { duration }
+
+    func resume() { if canControl { player.play() } }
+    func pause() { if canControl { player.pause() } }
+
+    func seek(to seconds: Double) {
+        guard canControl else { return }
+        self.seconds = seconds
+        player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+    }
+
+    func stop() { onFinish?() }
+}
+
 /// The system player screen; closing it ends the playback.
 final class LisekPlayerViewController: AVPlayerViewController {
     var controller: PlaybackController?
+    var overlayText: AnyCancellable?
 
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
@@ -489,16 +547,34 @@ enum PlayerPresenter {
     static func play(_ app: AppModel, itemId: String, startOver: Bool = false) {
         guard let top = topViewController() else { return }
         let controller = PlaybackController(api: app.api)
-        let vc = LisekPlayerViewController()
-        vc.controller = controller
-        vc.player = controller.player
-        vc.modalPresentationStyle = .fullScreen
-        // Picture in Picture closes this screen, which ends the playback: off in v0.1.
-        vc.allowsPictureInPicturePlayback = false
+        let vc: UIViewController
+        if UserDefaults.standard.bool(forKey: systemPlayerKey) {
+            vc = systemPlayer(controller)
+        } else {
+            let previews = TrickplayImages(api: app.api)
+            controller.onItem = { [weak previews] in previews?.load($0) }
+            vc = VideoViewController(controller, previews: previews)
+        }
         controller.onFail = { [weak vc, weak app] message in
             vc?.dismiss(animated: true)
             app?.alert = message ?? L.t("player_failed")
         }
+        controller.onFinish = { [weak vc] in vc?.dismiss(animated: true) }
+        top.present(vc, animated: true)
+        controller.start(itemId: itemId, startOver: startOver)
+    }
+
+    /// Setting: the system's player screen instead of the app's own (no seek previews).
+    static let systemPlayerKey = "system_player"
+
+    private static func systemPlayer(_ controller: PlaybackController) -> UIViewController {
+        let vc = LisekPlayerViewController()
+        vc.controller = controller
+        vc.updatesNowPlayingInfoCenter = false
+        vc.player = controller.player
+        vc.modalPresentationStyle = .fullScreen
+        // Picture in Picture closes this screen, which ends the playback: off in v0.1.
+        vc.allowsPictureInPicturePlayback = false
         // Reconnecting, notices and the statistics, over the picture.
         let label = UILabel()
         label.numberOfLines = 0
@@ -517,19 +593,16 @@ enum PlayerPresenter {
                 label.trailingAnchor.constraint(lessThanOrEqualTo: overlay.safeAreaLayoutGuide.trailingAnchor, constant: -16),
             ])
         }
-        controller.onOverlay = { [weak label] text in
+        vc.overlayText = controller.$overlay.sink { [weak label] text in
             guard let label else { return }
-            if text == nil && label.isHidden { return }
             label.isHidden = text == nil
             // Padding inside the box.
             label.text = text.map { "\n  " + $0.replacingOccurrences(of: "\n", with: "  \n  ") + "  \n" }
         }
-        controller.onFinish = { [weak vc] in vc?.dismiss(animated: true) }
-        top.present(vc, animated: true)
-        controller.start(itemId: itemId, startOver: startOver)
+        return vc
     }
 
-    private static func topViewController() -> UIViewController? {
+    static func topViewController() -> UIViewController? {
         let window = UIApplication.shared.connectedScenes
             .compactMap { $0 as? UIWindowScene }
             .flatMap(\.windows)

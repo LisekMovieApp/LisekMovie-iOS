@@ -6,6 +6,11 @@ extension Notification.Name {
     static let lisekPlaybackEnded = Notification.Name("lisekPlaybackEnded")
 }
 
+/// The tabs of the main screen.
+enum MainTab: Hashable {
+    case home, libraries, search, settings
+}
+
 /// App state: saved servers, the signed-in session and the interface language.
 @MainActor
 final class AppModel: ObservableObject {
@@ -18,8 +23,13 @@ final class AppModel: ObservableObject {
     @Published private(set) var language: String = "pl"
     /// A message shown in an alert (session expired, playback failed, ...).
     @Published var alert: String?
+    /// The tab of the main screen.
+    @Published var tab = MainTab.home
+    /// Bumped to build the main screen again, with fresh data.
+    @Published private(set) var rebuilt = 0
 
     let api: ApiClient
+    private(set) lazy var remote = RemoteControl(self)
 
     init() {
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
@@ -59,6 +69,17 @@ final class AppModel: ObservableObject {
         guard session != nil else { return }
         Task { try? await api.setLanguage(code) }
     }
+
+    // MARK: Main screen
+
+    /// The start page, whatever was open.
+    func goHome() {
+        tab = .home
+        rebuilt += 1
+    }
+
+    /// The same tab again with fresh data.
+    func reload() { rebuilt += 1 }
 
     // MARK: Servers
 

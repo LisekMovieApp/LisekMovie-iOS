@@ -8,6 +8,7 @@ struct SettingsView: View {
     /// The server takes bug reports (`bug_reports` in `/api/client/hello`).
     @State private var reports = false
     @AppStorage(PlaybackController.statsKey) private var playerStats = false
+    @AppStorage(PlayerPresenter.systemPlayerKey) private var systemPlayer = false
 
     private var version: String {
         let v = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
@@ -43,6 +44,13 @@ struct SettingsView: View {
             .listRowBackground(Theme.surface)
 
             Section {
+                Toggle(L.t("settings_system_player"), isOn: $systemPlayer).tint(Theme.gold)
+            } footer: {
+                Text(L.t("settings_system_player_footer"))
+            }
+            .listRowBackground(Theme.surface)
+
+            Section {
                 Button(L.t("switch_server")) { app.switchServer() }
                 Button(L.t("log_out"), role: .destructive) { confirmLogout = true }
             }
@@ -71,7 +79,7 @@ struct SettingsView: View {
             }
         }
         .task(id: app.session?.baseURL) {
-            reports = await app.api.features().contains(BugReports.feature)
+            reports = await app.api.has(BugReports.feature)
         }
         .scrollContentBackground(.hidden)
         .screen()
