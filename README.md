@@ -52,9 +52,11 @@ the session tokens of each server (in the Keychain).
 - Film and series libraries: poster grid with paging, sort and a title filter.
 - Details: play / resume / start over, favourite and watched, seasons and episodes.
 - Search for films, series and episodes.
-- Playback: resumes where you stopped, previews on the seek bar, sound tracks and subtitles,
-  AirPlay, progress reports to the server, the next episode at the end. The system's own
-  player screen is a setting.
+- Playback: resumes where you stopped, previews on the seek bar, sound tracks and subtitles
+  (also from separate files), Picture in Picture, AirPlay, progress reports to the server, the
+  next episode at the end. The system's own player screen is a setting.
+- Watching together: open a room for a film, send its code or link, or join somebody's room.
+- Marks for titles whose file is missing or was replaced on the server.
 - Downloads: films and episodes for watching offline (MP4, M4V and MOV files).
 - Music: albums, artists, playlists, favourites, queue, lyrics; plays in the background with
   lock screen controls. Audiobooks: chapters, speed, bookmarks, sleep timer.
@@ -63,8 +65,9 @@ the session tokens of each server (in the Keychain).
 - The administrator's remote control, while the app is on the screen.
 - Polish and English interface (account language first, then the phone's, Polish by default).
 
-Not yet: Picture in Picture, subtitles from separate files, downloads of MKV files, marks for
-missing and replaced files, watching together, self-signed HTTPS certificates.
+Not yet: downloads of MKV files (the phone cannot open them), self-signed HTTPS certificates.
+Subtitles from separate files are drawn by the app, so they are not seen in Picture in Picture,
+on AirPlay or in the system's player.
 
 None of it has been tried on a real iPhone: see [docs/TEST_IPHONE.pl.md](docs/TEST_IPHONE.pl.md) (in Polish).
 
