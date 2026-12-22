@@ -184,6 +184,7 @@
 "player_audio" = "Dźwięk";
 "player_subtitles" = "Napisy";
 "player_subtitles_off" = "Wyłączone";
+"player_subtitles_forced" = "wymuszone";
 "player_tracks" = "Dźwięk i napisy";
 "settings_system_player" = "Odtwarzacz systemowy";
 "settings_system_player_footer" = "Ekran odtwarzania z iPhone'a zamiast własnego. Bez miniatur na pasku przewijania.";

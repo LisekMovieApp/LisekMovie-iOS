@@ -25,6 +25,9 @@ struct PlayerControls: View {
                 .contentShape(Rectangle())
                 .onTapGesture { toggle() }
                 .accessibilityHidden(true)
+            if let playback = controller as? PlaybackController {
+                SubtitleLine(picker: playback.subtitles, raised: visible || voiceOver)
+            }
             if visible || voiceOver {
                 controls.transition(.opacity)
             }
@@ -82,7 +85,11 @@ struct PlayerControls: View {
                 }
             }
             Spacer()
-            TracksMenu(player: controller.player)
+            if let playback = controller as? PlaybackController {
+                ServerTracksMenu(controller: playback, subtitles: playback.subtitles)
+            } else {
+                TracksMenu(player: controller.player)
+            }
             RoutePicker().frame(width: 44, height: 44)
             if let float { button("pip.enter", L.t("player_pip"), size: 18, action: float) }
             button(filled ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right", L.t("player_fill"), size: 18) {
@@ -240,7 +247,81 @@ private struct SeekBar: View {
     }
 }
 
-/// The sound tracks and subtitles in the stream.
+/// Subtitles of a file next to the video, over the picture.
+private struct SubtitleLine: View {
+    @ObservedObject var picker: SubtitlePicker
+    /// The controls are there: higher, above the seek bar.
+    let raised: Bool
+
+    var body: some View {
+        if let line = picker.line {
+            Text(line)
+                .font(.title3.weight(.medium))
+                .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+                .multilineTextAlignment(.center)
+                .foregroundColor(.white)
+                .shadow(color: .black, radius: 2)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 4)
+                .background(Color.black.opacity(0.45))
+                .clipShape(RoundedRectangle(cornerRadius: 6))
+                .padding(.horizontal, 24)
+                .padding(.bottom, raised ? 64 : 24)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                .allowsHitTesting(false)
+        }
+    }
+}
+
+private func tracksIcon() -> some View {
+    Image(systemName: "captions.bubble")
+        .font(.system(size: 20, weight: .semibold))
+        .foregroundColor(.white)
+        .frame(minWidth: 44, minHeight: 44)
+}
+
+private func trackChoice(_ name: String, on: Bool, action: @escaping () -> Void) -> some View {
+    Button(action: action) {
+        if on { Label(name, systemImage: "checkmark") } else { Text(name) }
+    }
+}
+
+/// The sound tracks and subtitles of a file on the server, also those next to it.
+private struct ServerTracksMenu: View {
+    @ObservedObject var controller: PlaybackController
+    @ObservedObject var subtitles: SubtitlePicker
+
+    var body: some View {
+        if controller.audioTracks.count > 1 || !subtitles.tracks.isEmpty {
+            Menu {
+                if controller.audioTracks.count > 1 {
+                    Section(L.t("player_audio")) {
+                        ForEach(controller.audioTracks) { track in
+                            trackChoice(track.label(in: L.language), on: track.index == controller.audioIndex) { controller.pickAudio(track.index) }
+                        }
+                    }
+                }
+                if !subtitles.tracks.isEmpty {
+                    Section(L.t("player_subtitles")) {
+                        trackChoice(L.t("player_subtitles_off"), on: subtitles.current == nil) { subtitles.pick(nil) }
+                        ForEach(subtitles.tracks) { track in
+                            trackChoice(track.label(in: L.language, forcedWord: L.t("player_subtitles_forced")), on: track.id == subtitles.current) {
+                                subtitles.pick(track)
+                            }
+                        }
+                    }
+                }
+            } label: {
+                tracksIcon()
+            }
+            .accessibilityLabel(L.t("player_tracks"))
+            // A stream that starts takes no other choice.
+            .disabled(controller.waiting)
+        }
+    }
+}
+
+/// The sound tracks and subtitles in a file on the phone or a channel.
 private struct TracksMenu: View {
     let player: AVPlayer
     @State private var sound: AVMediaSelectionGroup?
@@ -255,10 +336,7 @@ private struct TracksMenu: View {
                     if let sound, sound.options.count > 1 { choices(L.t("player_audio"), sound) }
                     if let subtitles, !subtitles.options.isEmpty { choices(L.t("player_subtitles"), subtitles) }
                 } label: {
-                    Image(systemName: "captions.bubble")
-                        .font(.system(size: 20, weight: .semibold))
-                        .foregroundColor(.white)
-                        .frame(minWidth: 44, minHeight: 44)
+                    tracksIcon()
                 }
                 .accessibilityLabel(L.t("player_tracks"))
                 .id(chosen)
@@ -282,17 +360,11 @@ private struct TracksMenu: View {
         let now = player.currentItem?.currentMediaSelection.selectedMediaOption(in: group)
         return Section(title) {
             if group.allowsEmptySelection {
-                choice(L.t("player_subtitles_off"), on: now == nil) { select(nil, group) }
+                trackChoice(L.t("player_subtitles_off"), on: now == nil) { select(nil, group) }
             }
             ForEach(Array(options.enumerated()), id: \.offset) { _, option in
-                choice(option.displayName, on: option == now) { select(option, group) }
+                trackChoice(option.displayName, on: option == now) { select(option, group) }
             }
-        }
-    }
-
-    private func choice(_ name: String, on: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            if on { Label(name, systemImage: "checkmark") } else { Text(name) }
         }
     }
 

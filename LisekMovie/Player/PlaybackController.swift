@@ -31,12 +31,22 @@ final class PlaybackController: VideoPlayback {
 
     private var notice: (text: String, until: Date)?
 
+    private(set) lazy var subtitles = SubtitlePicker(api: api, player: player)
+    /// The sound tracks of the file, and the one that plays.
+    @Published private(set) var audioTracks: [AudioTrack] = []
+    @Published private(set) var audioIndex: Int?
+    /// The one the viewer picked for this video.
+    private var pickedAudio: Int?
+
     init(api: ApiClient) {
         self.api = api
         super.init()
+        subtitles.restart = { [weak self] in self?.startAgain() }
     }
 
     func start(itemId: String, startOver: Bool) {
+        subtitles.forget()
+        pickedAudio = nil
         Task {
             let response: StartResponse
             do {
@@ -57,6 +67,8 @@ final class PlaybackController: VideoPlayback {
         StartRequest(
             client: Capabilities.detect(),
             startPositionSeconds: startAt,
+            audioStreamIndex: pickedAudio,
+            subtitle: subtitles.requested,
             maxHeight: maxHeight,
             maxBitrateKbps: maxHeight.map { Self.bitrate(forHeight: $0) }
         )
@@ -76,6 +88,9 @@ final class PlaybackController: VideoPlayback {
         session = response
         started = false
         clearItemObservers()
+        subtitles.begin(response)
+        audioTracks = response.audioTracks ?? []
+        audioIndex = pickedAudio ?? response.selectedAudioStreamIndex ?? audioTracks.first { $0.isDefault == true }?.index
 
         let item = AVPlayerItem(url: url)
         item.externalMetadata = [Self.metadata(.commonIdentifierTitle, response.title ?? "")]
@@ -130,6 +145,7 @@ final class PlaybackController: VideoPlayback {
         switch status {
         case .readyToPlay:
             guard !started else { return }
+            if let item = player.currentItem { subtitles.ready(item) }
             if resumeAt > 1 {
                 let item = player.currentItem
                 // An interrupted seek (completed == false) still starts playback:
@@ -288,7 +304,21 @@ final class PlaybackController: VideoPlayback {
         maxHeight = next
         lowered = true
         showNotice(L.f("player_quality_lowered", "\(next)p"))
-        let at = position
+        startAgain()
+    }
+
+    /// Another sound track: the server makes a stream with it.
+    func pickAudio(_ index: Int) {
+        guard index != audioIndex else { return }
+        pickedAudio = index
+        audioIndex = index
+        startAgain()
+    }
+
+    /// The same video from the same place, as `request` asks for it now.
+    private func startAgain() {
+        guard let s = session, !closed else { return }
+        let at = started ? position : max(lastPosition, position)
         heartbeat?.cancel()
         report("stop", for: s, position: at)
         session = nil
@@ -435,6 +465,7 @@ final class PlaybackController: VideoPlayback {
         reconnecting?.cancel()
         if session != nil { report("stop") }
         clearItemObservers()
+        subtitles.clear()
         super.close()
         session = nil
         NotificationCenter.default.post(name: .lisekPlaybackEnded, object: nil)

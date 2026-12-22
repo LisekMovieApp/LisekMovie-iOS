@@ -299,6 +299,8 @@ struct StartRequest: Encodable {
     var client: ClientCapabilities?
     var startPositionSeconds: Double?
     var audioStreamIndex: Int?
+    /// Only for subtitles the server has to put into the picture or the stream.
+    var subtitle: String?
     var maxHeight: Int?
     var maxBitrateKbps: Int?
 }
@@ -315,6 +317,12 @@ struct StartResponse: Decodable {
     var reasons: [String]?
     var sourceHeight: Int?
     var delivered: DeliveredStreams?
+    var audioTracks: [AudioTrack]?
+    var selectedAudioStreamIndex: Int?
+    var subtitleTracks: [SubtitleTrack]?
+    var selectedSubtitle: String?
+    /// `external`, `hls` or `burn_in`.
+    var subtitleDelivery: String?
 }
 
 /// What the server actually sends (statistics).
