@@ -23,6 +23,8 @@
 "error_password_change" = "This account must change its password. Do it in the web panel, then sign in here.";
 "error_server_not_ready" = "The server is not set up yet. Finish the setup in the web panel.";
 "error_too_many_attempts" = "Too many attempts. Try again later.";
+"error_too_many_attempts_wait" = "Too many attempts. Try again in %@.";
+"error_file_unavailable" = "This title is temporarily unavailable.";
 "favorite" = "Favourite";
 "field_password" = "Password";
 "field_server" = "Server address";

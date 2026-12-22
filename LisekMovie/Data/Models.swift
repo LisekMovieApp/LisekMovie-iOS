@@ -31,10 +31,19 @@ struct LoginRequest: Encodable {
     var device: String
     var deviceId: String
     var clientVersion: String
+    /// Asks for a refresh token; older servers ignore it.
+    var refresh = true
+}
+
+/// `POST /api/auth/refresh`.
+struct RefreshRequest: Encodable {
+    var refreshToken: String
 }
 
 struct LoginResponse: Decodable {
     var token: String
+    /// Nil on servers without refresh tokens.
+    var refreshToken: String?
     var user: User?
 }
 
@@ -306,4 +315,6 @@ struct SearchResults: Decodable {
 struct ErrorBody: Decodable {
     var errorCode: String?
     var message: String?
+    /// Seconds to wait before the next try (with 429).
+    var retryAfter: Double?
 }

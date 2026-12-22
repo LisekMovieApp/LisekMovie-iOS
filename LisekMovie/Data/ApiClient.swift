@@ -8,6 +8,8 @@ struct ApiError: Error {
     var detail: String?
     /// Why the server could not be reached (status 0).
     var problem: ConnectionProblem?
+    /// Seconds to wait before the next try, when the server said so (429).
+    var retryAfter: Int?
 
     var isUnauthorized: Bool { status == 401 }
 
@@ -32,11 +34,23 @@ struct ApiError: Error {
             case nil: return L.t("error_connect")
             }
         case (_, "transcode_capacity_reached"?): return L.t("error_server_busy")
-        case (429, _): return L.t("error_too_many_attempts")
+        case (_, "media_file_unavailable"?): return L.t("error_file_unavailable")
+        case (429, _), (_, "account_locked"?): return limitMessage
         case (503, _): return L.t("error_server_not_ready")
         case (500...599, _): return L.t("error_server_failure")
         default: return L.t("error_generic")
         }
+    }
+
+    /// Too many attempts: with the time to wait, when the server gave it.
+    var limitMessage: String {
+        guard let retryAfter else { return L.t("error_too_many_attempts") }
+        return L.f("error_too_many_attempts_wait", Self.waitText(retryAfter))
+    }
+
+    /// `45 s`, or whole minutes rounded up: `15 min`.
+    static func waitText(_ seconds: Int) -> String {
+        seconds < 60 ? "\(seconds) s" : "\((seconds + 59) / 60) min"
     }
 }
 
@@ -95,13 +109,17 @@ struct Session: Equatable {
 ///
 /// The session token goes only in the `Authorization` header, never in a URL.
 /// Media streams use the item-scoped `?ticket=` the server puts in `stream_url`.
+/// An expired session is renewed (`SessionRenewer`) and the call is sent once more.
 final class ApiClient {
     let info: ClientInfo
     let urlSession: URLSession
     /// The current session; set by AppModel on the main thread.
     var session: Session? {
         didSet {
-            if oldValue != session { artworkCache = ImageCache() }
+            // A renewed session is the same account: its pictures stay.
+            var renewed = oldValue
+            if let token = session?.token { renewed?.token = token }
+            if renewed != session { artworkCache = ImageCache() }
         }
     }
     private(set) var artworkCache = ImageCache()
@@ -120,12 +138,26 @@ final class ApiClient {
         return e
     }()
 
-    init(info: ClientInfo) {
+    private let renewer: SessionRenewer
+
+    init(info: ClientInfo, configuration: URLSessionConfiguration = .default, keeper: TokenKeeper = KeychainTokens()) {
         self.info = info
-        let config = URLSessionConfiguration.default
+        let config = configuration
         config.timeoutIntervalForRequest = 20
         config.waitsForConnectivity = false
-        urlSession = URLSession(configuration: config)
+        let connections = URLSession(configuration: config)
+        urlSession = connections
+        renewer = SessionRenewer(keeper: keeper) { refreshToken, base in
+            guard let url = Self.join(base, "api/auth/refresh") else { throw ApiError(status: 0, code: "bad_url") }
+            var request = URLRequest(url: url)
+            request.httpMethod = "POST"
+            request.setValue("application/json", forHTTPHeaderField: "Accept")
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = try Self.encoder.encode(RefreshRequest(refreshToken: refreshToken))
+            let (data, response) = try await Self.load(request, connections)
+            guard (200..<300).contains(response.statusCode) else { throw Self.refusal(data, response) }
+            return try Self.decode(data)
+        }
     }
 
     // MARK: Public endpoints
@@ -230,10 +262,8 @@ final class ApiClient {
         return Self.join(base, path)
     }
 
-    /// The `Authorization` header value of the current session, or nil when signed out.
-    var authorization: String? {
-        guard let token = session?.token else { return nil }
-        return "LisekMovie Client=\"\(safe(info.client))\", Device=\"\(safe(info.device))\", " +
+    private func authorization(_ token: String) -> String {
+        "LisekMovie Client=\"\(safe(info.client))\", Device=\"\(safe(info.device))\", " +
             "DeviceId=\"\(safe(info.deviceId))\", Version=\"\(safe(info.version))\", Token=\"\(token)\""
     }
 
@@ -290,38 +320,85 @@ final class ApiClient {
             request.httpBody = body
             request.setValue(contentType, forHTTPHeaderField: "Content-Type")
         }
-        if authed {
-            guard let auth = authorization else { throw ApiError(status: 401, code: "missing_token") }
-            request.setValue(auth, forHTTPHeaderField: "Authorization")
-        }
         let data: Data
-        let response: URLResponse
+        let response: HTTPURLResponse
         do {
-            (data, response) = try await urlSession.data(for: request)
+            (data, response) = try await authed ? signed(request) : Self.load(request, urlSession)
         } catch {
-            let failure = ApiError.unreachable(error)
+            let failure = error as? ApiError ?? .unreachable(error)
             LastFailure.shared.error = failure
             throw failure
         }
-        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        guard (200..<300).contains(status) else {
-            // Status first, error_code second; the body may be empty or not JSON.
-            let code = (try? Self.decoder.decode(ErrorBody.self, from: data))?.errorCode
-            if authed && status == 401 {
+        guard (200..<300).contains(response.statusCode) else {
+            if authed && response.statusCode == 401 {
                 let handler = onUnauthorized
                 await MainActor.run { handler?() }
             }
-            let failure = ApiError(status: status, code: code)
+            let failure = Self.refusal(data, response)
             LastFailure.shared.error = failure
             throw failure
         }
         return data
     }
 
-    private func decode<T: Decodable>(_ data: Data) throws -> T {
+    /// The answer to `request` sent with the session header. When the server refuses
+    /// the token as expired, renews the session and sends the request once more.
+    /// Throws `ApiError` when there is no answer.
+    private func signed(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        guard let current = session else { throw ApiError(status: 401, code: "missing_token") }
+        func send(_ token: String) async throws -> (Data, HTTPURLResponse) {
+            var request = request
+            request.setValue(authorization(token), forHTTPHeaderField: "Authorization")
+            return try await Self.load(request, urlSession)
+        }
+        let first = try await send(current.token)
+        // Other 401 answers (a wrong password) are not about the token.
+        guard first.1.statusCode == 401, Self.refusal(first.0, first.1).code == "invalid_token" else { return first }
+        switch await renewer.renew(current) {
+        case .renewed(let token):
+            await MainActor.run {
+                if session?.server.id == current.server.id, session?.token == current.token { session?.token = token }
+            }
+            return try await send(token)
+        case .failed(let error): throw error
+        case .refused: return first
+        }
+    }
+
+    /// A picture of the signed-in server, or nil. Other servers never get the session header.
+    func picture(_ url: URL) async -> Data? {
+        let base = session?.baseURL
+        let own = url.host == base?.host && url.port == base?.port && url.scheme == base?.scheme
+        let request = URLRequest(url: url)
+        guard let (data, response) = try? await own ? signed(request) : Self.load(request, urlSession),
+              (200..<300).contains(response.statusCode) else { return nil }
+        return data
+    }
+
+    private static func load(_ request: URLRequest, _ connections: URLSession) async throws -> (Data, HTTPURLResponse) {
+        do {
+            let (data, response) = try await connections.data(for: request)
+            guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+            return (data, http)
+        } catch {
+            throw ApiError.unreachable(error)
+        }
+    }
+
+    /// Status first, `error_code` second; the body may be empty or not JSON.
+    private static func refusal(_ data: Data, _ response: HTTPURLResponse) -> ApiError {
+        let body = try? decoder.decode(ErrorBody.self, from: data)
+        let header = response.value(forHTTPHeaderField: "Retry-After").flatMap(Double.init)
+        let wait = (header ?? body?.retryAfter).flatMap { Int(exactly: $0.rounded(.up)) }
+        return ApiError(status: response.statusCode, code: body?.errorCode, retryAfter: wait.flatMap { $0 > 0 ? $0 : nil })
+    }
+
+    private func decode<T: Decodable>(_ data: Data) throws -> T { try Self.decode(data) }
+
+    private static func decode<T: Decodable>(_ data: Data) throws -> T {
         let input = data.isEmpty ? Data("null".utf8) : data
         do {
-            return try Self.decoder.decode(T.self, from: input)
+            return try decoder.decode(T.self, from: input)
         } catch {
             // HTML instead of JSON: usually not a LisekMovie server or a wrong path.
             throw ApiError(status: 200, code: "decode", detail: String(describing: error))

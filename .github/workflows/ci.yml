@@ -6,6 +6,9 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -15,7 +18,7 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
 
       - name: Show Xcode
         run: xcodebuild -version
@@ -34,10 +37,21 @@ jobs:
             -derivedDataPath build/sim CODE_SIGNING_ALLOWED=NO | tee build/sim.log | grep -E "error:|warning:|BUILD" || true
           test -d build/sim/Build/Products/Debug-iphonesimulator/LisekMovie.app
 
+      - name: Unit tests
+        run: |
+          set -o pipefail
+          simulator=$(xcrun simctl list devices available -j \
+            | jq -r '[.devices | to_entries[] | select(.key | contains("iOS")) | .value[] | select(.name | startswith("iPhone"))][0].udid')
+          xcodebuild test \
+            -project LisekMovie.xcodeproj -scheme LisekMovie -configuration Debug \
+            -destination "platform=iOS Simulator,id=${simulator}" \
+            -derivedDataPath build/sim CODE_SIGNING_ALLOWED=NO | tee build/test.log \
+            | grep -E "error:|Test Case.*(passed|failed)|Executed|TEST"
+
       - name: Build unsigned .ipa
         run: scripts/build-unsigned-ipa.sh "LisekMovie-${GITHUB_SHA::7}-unsigned.ipa"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: LisekMovie-unsigned-ipa
           path: dist/*.ipa

@@ -96,10 +96,24 @@ enum ServerStore {
         }
     }
 
-    static func token(for serverId: String) -> String? { Keychain.read(serverId) }
-    static func setToken(_ token: String?, for serverId: String) {
-        if let token { Keychain.write(token, for: serverId) } else { Keychain.delete(serverId) }
+    static func tokens(for serverId: String) -> SessionTokens? {
+        guard let access = Keychain.read(serverId) else { return nil }
+        return SessionTokens(access: access, refresh: Keychain.read(refreshAccount(serverId)))
     }
+
+    static func setTokens(_ tokens: SessionTokens?, for serverId: String) {
+        // The refresh token first: should the app die in between, the old access
+        // token is refused and the new refresh token renews the session.
+        if let refresh = tokens?.refresh {
+            Keychain.write(refresh, for: refreshAccount(serverId))
+        } else {
+            Keychain.delete(refreshAccount(serverId))
+        }
+        if let access = tokens?.access { Keychain.write(access, for: serverId) } else { Keychain.delete(serverId) }
+    }
+
+    /// Server ids are addresses without a query, so this never names another server.
+    private static func refreshAccount(_ serverId: String) -> String { serverId + "?refresh" }
 }
 
 /// Session tokens in the Keychain, readable only while the phone is unlocked once.

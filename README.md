@@ -39,7 +39,7 @@
 
 Thin client for a self-hosted [LisekMovie](https://github.com/LisekMovieApp/LisekMovie-app)
 server. The server is the only source of data; the app stores only the saved servers and
-one session token per server (in the Keychain).
+the session tokens of each server (in the Keychain).
 
 **Status:** **0.1.5**: built by CI, not yet tested on a real iPhone.
 

@@ -10,6 +10,8 @@ extension Notification.Name {
 @MainActor
 final class AppModel: ObservableObject {
     @Published private(set) var servers: [ServerEntry] = []
+    /// The signed-in session. Its token may be older than the one in `api.session`,
+    /// which is replaced when the session is renewed.
     @Published private(set) var session: Session?
     @Published private(set) var user: User?
     /// `pl` or `en`; the root view is rebuilt when it changes.
@@ -94,12 +96,12 @@ final class AppModel: ObservableObject {
 
     func deleteServer(_ server: ServerEntry) {
         if session?.server.id == server.id { session = nil; api.session = nil }
-        ServerStore.setToken(nil, for: server.id)
+        ServerStore.setTokens(nil, for: server.id)
         servers.removeAll { $0.id == server.id }
         ServerStore.save(servers)
     }
 
-    func hasToken(_ server: ServerEntry) -> Bool { ServerStore.token(for: server.id) != nil }
+    func hasToken(_ server: ServerEntry) -> Bool { ServerStore.tokens(for: server.id) != nil }
 
     private func upsert(_ entry: ServerEntry) {
         if let i = servers.firstIndex(where: { $0.id == entry.id }) { servers[i] = entry } else { servers.append(entry) }
@@ -110,7 +112,7 @@ final class AppModel: ObservableObject {
 
     /// Opens a server that still has a saved session. False when it needs a login.
     func open(_ server: ServerEntry) -> Bool {
-        guard let token = ServerStore.token(for: server.id), let base = server.baseURL else { return false }
+        guard let token = ServerStore.tokens(for: server.id)?.access, let base = server.baseURL else { return false }
         begin(Session(server: server, baseURL: base, token: token, username: server.username ?? ""))
         Task { await loadUser() }
         return true
@@ -135,7 +137,7 @@ final class AppModel: ObservableObject {
         }
         var entry = server
         entry.username = response.user?.username ?? username
-        ServerStore.setToken(response.token, for: server.id)
+        ServerStore.setTokens(SessionTokens(access: response.token, refresh: response.refreshToken), for: server.id)
         begin(Session(server: entry, baseURL: base, token: response.token, username: entry.username ?? username))
         if let user = response.user { apply(user) }
     }
@@ -144,7 +146,7 @@ final class AppModel: ObservableObject {
         switch (e.status, e.code) {
         case (0, _): return e.userMessage
         case (401, _): return L.t("error_invalid_credentials")
-        case (429, _): return L.t("error_too_many_attempts")
+        case (429, _), (_, "account_locked"?): return e.limitMessage
         case (503, _): return L.t("error_server_not_ready")
         case (_, "decode"?): return L.t("error_not_lisek")
         default: return L.t("error_generic")
@@ -183,13 +185,13 @@ final class AppModel: ObservableObject {
     func logout() async {
         guard let s = session else { return }
         await api.logout()
-        ServerStore.setToken(nil, for: s.server.id)
+        ServerStore.setTokens(nil, for: s.server.id)
         switchServer()
     }
 
     private func sessionExpired() {
         guard let s = session else { return }
-        ServerStore.setToken(nil, for: s.server.id)
+        ServerStore.setTokens(nil, for: s.server.id)
         switchServer()
         alert = L.t("session_expired")
     }
