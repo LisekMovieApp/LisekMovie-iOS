@@ -12,6 +12,22 @@
     "bug_reports": {
       "required": false,
       "what": "Settings > Report a problem."
+    },
+    "refresh_tokens": {
+      "required": false,
+      "what": "Stays signed in: the session is renewed by itself."
+    },
+    "device_code": {
+      "required": false,
+      "what": "Sign in with a code or QR code approved on another device (/link)."
+    },
+    "image_variants": {
+      "required": false,
+      "what": "Smaller poster copies, so libraries load faster."
+    },
+    "remote_commands": {
+      "required": false,
+      "what": "Commands from the administrator's panel."
     }
   }
 }

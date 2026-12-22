@@ -43,19 +43,30 @@ the session tokens of each server (in the Keychain).
 
 **Status:** **0.1.5**: built by CI, not yet tested on a real iPhone.
 
-## What v0.1 does
+## What it does
 
-- Add servers by address (LAN/VPN over http, anything public over https), sign in, keep several servers.
+- Add servers by address (LAN/VPN over http, anything public over https) or pick one found on
+  the home network; sign in with a password, or with a code or QR code approved on another
+  device; keep several servers. The session renews itself.
 - Home: hero, Continue watching, Top 10, Recently added, Recommended, Popular.
 - Film and series libraries: poster grid with paging, sort and a title filter.
 - Details: play / resume / start over, favourite and watched, seasons and episodes.
 - Search for films, series and episodes.
-- Playback with the system player: resumes where you stopped, reports progress to the server
-  (play, pause, seek, heartbeat, stop), plays the next episode at the end.
+- Playback: resumes where you stopped, previews on the seek bar, sound tracks and subtitles,
+  AirPlay, progress reports to the server, the next episode at the end. The system's own
+  player screen is a setting.
+- Downloads: films and episodes for watching offline (MP4, M4V and MOV files).
+- Music: albums, artists, playlists, favourites, queue, lyrics; plays in the background with
+  lock screen controls. Audiobooks: chapters, speed, bookmarks, sleep timer.
+- Books: EPUB, PDF, comics, HTML and text, with bookmarks and the place kept on the server.
+- Live TV: the server's channels and IPTV with the guide.
+- The administrator's remote control, while the app is on the screen.
 - Polish and English interface (account language first, then the phone's, Polish by default).
 
-Not yet: music, audiobooks, e-books, live TV, subtitles and audio track choice before play,
-Picture in Picture, offline downloads, self-signed HTTPS certificates.
+Not yet: Picture in Picture, subtitles from separate files, downloads of MKV files, marks for
+missing and replaced files, watching together, self-signed HTTPS certificates.
+
+None of it has been tried on a real iPhone: see [docs/TEST_IPHONE.pl.md](docs/TEST_IPHONE.pl.md) (in Polish).
 
 ## Build
 
@@ -97,7 +108,10 @@ unsigned `.ipa` and `SHA256SUMS` to a GitHub release.
 
 - `LisekMovie/App`: app entry, state, language.
 - `LisekMovie/Data`: API client and models (LisekMovie-Desktop `docs/SERVER_API.md`), servers, Keychain.
-- `LisekMovie/Player`: playback session and the system player screen.
+- `LisekMovie/Player`: video: from the server, downloaded, live; the player's controls.
+- `LisekMovie/Audio`: music and audiobook players.
+- `LisekMovie/Remote`: the administrator's remote control.
+- `LisekMovie/Downloads`: files kept on the phone.
 - `LisekMovie/UI`: screens and components; colours from LisekMovie-Desktop `docs/DESIGN_TOKENS.md`.
 - `LisekMovie/Resources`: strings (`pl.lproj`, `en.lproj`), icon and logo.
 - `docs/`: decisions (ADR) and release notes.

@@ -1,3 +1,4 @@
+import SafariServices
 import SwiftUI
 
 /// Account, language, server switch and sign out.
@@ -7,6 +8,9 @@ struct SettingsView: View {
     @State private var changingPassword = false
     /// The server takes bug reports (`bug_reports` in `/api/client/hello`).
     @State private var reports = false
+    /// The server has games on its web page (`/games`).
+    @State private var games = false
+    @State private var playing: WebPage?
     @AppStorage(PlaybackController.statsKey) private var playerStats = false
     @AppStorage(PlayerPresenter.systemPlayerKey) private var systemPlayer = false
 
@@ -23,6 +27,9 @@ struct SettingsView: View {
                 row(L.t("field_server"), app.session?.server.url ?? "")
                 if let v = app.session?.server.version { row(L.t("server_version"), v) }
                 Button(L.t("password_change")) { changingPassword = true }
+                if games, let url = app.api.absolute("/games") {
+                    Button(L.t("games_open")) { playing = WebPage(url: url) }
+                }
             }
             .listRowBackground(Theme.surface)
 
@@ -80,7 +87,10 @@ struct SettingsView: View {
         }
         .task(id: app.session?.baseURL) {
             reports = await app.api.has(BugReports.feature)
+            // Games are older than `image_variants` and have no feature of their own.
+            games = await app.api.has("image_variants")
         }
+        .sheet(item: $playing) { SafariPage(url: $0.url).ignoresSafeArea() }
         .scrollContentBackground(.hidden)
         .screen()
         .navigationTitle(L.t("nav_settings"))
@@ -97,4 +107,16 @@ struct SettingsView: View {
             Text(value).foregroundColor(Theme.textPrimary).lineLimit(1).truncationMode(.middle)
         }
     }
+}
+
+private struct WebPage: Identifiable {
+    let url: URL
+    var id: URL { url }
+}
+
+/// A web page in the system's browser, over the app.
+private struct SafariPage: UIViewControllerRepresentable {
+    let url: URL
+    func makeUIViewController(context: Context) -> SFSafariViewController { SFSafariViewController(url: url) }
+    func updateUIViewController(_ page: SFSafariViewController, context: Context) {}
 }

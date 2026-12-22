@@ -369,3 +369,6 @@
 "live_forbidden" = "Ten kanał jest niedostępny dla tego konta.";
 "live_prev" = "Poprzedni kanał";
 "live_next" = "Następny kanał";
+
+/* Settings */
+"games_open" = "Gry w przeglądarce";
