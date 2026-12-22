@@ -61,8 +61,10 @@ final class ScreenTests: XCTestCase {
         return window
     }
 
-    private func draw<V: View>(_ name: String, _ view: V, _ app: AppModel, seconds: Double = 1.5) async throws {
+    private func draw<V: View>(_ name: String, _ view: V, _ app: AppModel, seconds: Double = 1.5, until ready: () -> Bool = { true }) async throws {
         let window = try show(view, app)
+        // GitHub's Macs are at times many times slower than others.
+        for _ in 0..<600 where !ready() { try await Task.sleep(nanoseconds: 100_000_000) }
         try await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
@@ -108,7 +110,9 @@ final class ScreenTests: XCTestCase {
 
     func testFilmPage() async throws {
         let app = model()
-        try await draw("b-film", NavigationStack { DetailsView(itemId: "film").withRoutes() }, app, seconds: 2.5)
+        try await draw("b-film", NavigationStack { DetailsView(itemId: "film").withRoutes() }, app) {
+            Downloads.shared.closedFormat("film") != nil
+        }
         XCTAssertEqual(Downloads.shared.closedFormat("film"), "MKV")
     }
 

@@ -17,7 +17,8 @@ final class SoundTests: XCTestCase {
         override func fileEnded() { ends += 1 }
     }
 
-    private func wait(_ seconds: Double = 20, until done: () -> Bool) async {
+    /// Long, because the simulator's sound starts late on a busy machine.
+    private func wait(_ seconds: Double = 90, until done: () -> Bool) async {
         let end = Date().addingTimeInterval(seconds)
         while !done(), Date() < end { try? await Task.sleep(nanoseconds: 50_000_000) }
     }
