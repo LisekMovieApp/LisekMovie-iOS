@@ -170,7 +170,8 @@ final class ScreenTests: XCTestCase {
         let window = try show(view, app)
         defer { window.isHidden = true }
         var place = 0.0
-        for _ in 0..<100 where place < 0.4 {
+        // The first web page of a run may take the simulator many seconds.
+        for _ in 0..<600 where place < 0.4 {
             try await Task.sleep(nanoseconds: 100_000_000)
             guard let scroll = Self.webView(in: window)?.scrollView else { continue }
             let length = scroll.contentSize.height - scroll.bounds.height
