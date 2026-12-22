@@ -3,6 +3,7 @@ import SwiftUI
 /// Start page of the web panel: hero, continue watching and the server's rows.
 struct HomeView: View {
     @EnvironmentObject private var app: AppModel
+    @Environment(\.fileMarks) private var marks
     @State private var feed: HomeFeed?
     @State private var continueWatching: [WatchState] = []
     @State private var failed = false
@@ -42,6 +43,7 @@ struct HomeView: View {
     private func load() async {
         let revision = requestedRefresh
         failed = false
+        app.refreshFileMarks()
         async let home = app.api.home()
         async let list = app.api.watchList()
         do {
@@ -90,15 +92,13 @@ struct HomeView: View {
                 if !continueWatching.isEmpty {
                     MediaRow(title: L.t("row_continue")) {
                         ForEach(continueWatching) { entry in
-                            Button {
-                                PlayerPresenter.play(app, itemId: entry.id)
-                            } label: {
-                                LandscapeCard(
-                                    imagePath: "/api/media/\(entry.id)/backdrop",
-                                    title: entry.title ?? "",
-                                    caption: caption(entry),
-                                    progress: entry.progress
-                                )
+                            Group {
+                                // A title whose file is gone opens its page, which says so.
+                                if marks.of(entry.id) == .missing {
+                                    NavigationLink(value: Route.details(entry.id)) { continueCard(entry) }
+                                } else {
+                                    Button { PlayerPresenter.play(app, itemId: entry.id) } label: { continueCard(entry) }
+                                }
                             }
                             .buttonStyle(.plain)
                         }
@@ -114,6 +114,16 @@ struct HomeView: View {
         .refreshable { await load() }
     }
 
+    private func continueCard(_ entry: WatchState) -> some View {
+        LandscapeCard(
+            imagePath: "/api/media/\(entry.id)/backdrop",
+            title: entry.title ?? "",
+            caption: caption(entry),
+            progress: entry.progress,
+            itemId: entry.id
+        )
+    }
+
     @ViewBuilder
     private func row(_ titleKey: String, _ items: [MediaItem]?) -> some View {
         if let items, !items.isEmpty {
@@ -124,7 +134,7 @@ struct HomeView: View {
                             PosterCard(item: item)
                         } else {
                             LandscapeCard(imagePath: item.backdropUrl ?? item.posterUrl,
-                                          title: item.displayTitle, caption: "", progress: nil, badge: item.badge)
+                                          title: item.displayTitle, caption: "", progress: nil, badge: item.badge, itemId: item.id)
                         }
                     }
                     .buttonStyle(.plain)

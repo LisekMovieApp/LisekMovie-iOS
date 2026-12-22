@@ -40,7 +40,7 @@ struct RootView: View {
             if app.session == nil {
                 NavigationStack { ServersView() }
             } else {
-                MainTabs().id(app.rebuilt)
+                MainTabs().id(app.rebuilt).environment(\.fileMarks, app.fileMarks)
             }
         }
         .id(app.language + (app.session?.server.id ?? "-"))
@@ -58,7 +58,10 @@ struct RootView: View {
 
     /// Commands arrive only while the app is on the screen.
     private func updateRemote(_ phase: ScenePhase) {
-        if phase == .active { Downloads.shared.refresh() }
+        if phase == .active {
+            Downloads.shared.refresh()
+            app.refreshFileMarks()
+        }
         app.remote.update(serverId: app.session?.server.id, visible: phase != .background)
     }
 }

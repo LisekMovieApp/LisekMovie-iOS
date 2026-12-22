@@ -10,18 +10,7 @@ struct PosterCard: View {
             RemoteImage(path: item.posterUrl)
                 .frame(width: width, height: width * 1.5)
                 .clipShape(RoundedRectangle(cornerRadius: Theme.radius))
-                .overlay(alignment: .topLeading) {
-                    if let badge = badgeText(item.badge) {
-                        Text(badge)
-                            .font(.caption2.weight(.bold))
-                            .foregroundColor(.black)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 3)
-                            .background(Theme.gold)
-                            .clipShape(RoundedRectangle(cornerRadius: 4))
-                            .padding(6)
-                    }
-                }
+                .overlay(alignment: .topLeading) { CardMarks(itemId: item.id, badge: item.badge) }
             Text(item.displayTitle)
                 .font(.footnote.weight(.medium))
                 .foregroundColor(Theme.textBody)
@@ -37,7 +26,7 @@ struct PosterCard: View {
     }
 }
 
-private func badgeText(_ badge: String?) -> String? {
+func badgeText(_ badge: String?) -> String? {
     switch badge {
     case "new_series": return L.t("badge_new_series")
     case "new_season": return L.t("badge_new_season")
@@ -54,6 +43,8 @@ struct LandscapeCard: View {
     let caption: String
     let progress: Double?
     var badge: String? = nil
+    /// For the marks of the file.
+    var itemId: String? = nil
     @Environment(\.horizontalSizeClass) private var sizeClass
     private var width: CGFloat { sizeClass == .regular ? 288 : 185 }
 
@@ -71,12 +62,7 @@ struct LandscapeCard: View {
             if let progress { ProgressLine(value: progress) }
         }
         .frame(width: width, height: width * 9 / 16)
-        .overlay(alignment: .topLeading) {
-            if let badge = badgeText(badge) {
-                Text(badge).font(.caption2.bold()).foregroundColor(.black)
-                    .padding(4).background(Theme.gold).cornerRadius(4).padding(6)
-            }
-        }
+        .overlay(alignment: .topLeading) { CardMarks(itemId: itemId, badge: badge) }
         .clipShape(RoundedRectangle(cornerRadius: 6))
         .contentShape(Rectangle())
     }

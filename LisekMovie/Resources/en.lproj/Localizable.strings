@@ -373,3 +373,13 @@
 
 /* Settings */
 "games_open" = "Games in the browser";
+
+/* File status */
+"file_missing" = "Unavailable";
+"file_reuploaded" = "Re-uploaded";
+"file_play_unavailable" = "File unavailable, cannot be played";
+"file_missing_note" = "The server cannot find the file on disk. Playback comes back on its own once the file returns.";
+"file_resolution" = "Resolution";
+"file_size" = "Size";
+"file_codec" = "Codec";
+"file_length" = "Length";

@@ -111,6 +111,7 @@ struct LibraryView: View {
             // Typing: wait a moment so every key does not start a request.
             if !query.isEmpty { try? await Task.sleep(nanoseconds: 350_000_000) }
             guard !Task.isCancelled else { return }
+            app.refreshFileMarks()
             await reload()
         }
     }
@@ -177,6 +178,7 @@ struct GridPoster: View {
                 .aspectRatio(2 / 3, contentMode: .fit)
                 .overlay(RemoteImage(path: item.posterUrl))
                 .clipShape(RoundedRectangle(cornerRadius: Theme.radius))
+                .overlay(alignment: .topLeading) { CardMarks(itemId: item.id) }
             Text(item.displayTitle)
                 .font(.caption.weight(.medium))
                 .foregroundColor(Theme.textBody)

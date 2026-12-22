@@ -91,6 +91,25 @@ final class AppModel: ObservableObject {
         return answer.canDownload ?? false
     }
 
+    // MARK: File marks
+
+    /// Which titles are missing from the server's disk or were replaced lately.
+    @Published private(set) var fileMarks = FileMarks()
+    private var marksAsked: (server: String, at: Date)?
+
+    /// Asks for the marks again when they are older than five minutes.
+    func refreshFileMarks() {
+        guard let server = session?.server.id else { return }
+        if let asked = marksAsked, asked.server == server, Date().timeIntervalSince(asked.at) < 5 * 60 { return }
+        if marksAsked?.server != server { fileMarks = FileMarks() }
+        marksAsked = (server, Date())
+        Task {
+            guard let flags = try? await api.fileFlags(), session?.server.id == server else { return }
+            let marks = FileMarks(flags)
+            if marks != fileMarks { fileMarks = marks }
+        }
+    }
+
     // MARK: Main screen
 
     /// The start page, whatever was open.

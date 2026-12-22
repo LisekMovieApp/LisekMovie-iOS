@@ -26,6 +26,7 @@ struct SearchView: View {
                                         RemoteImage(path: hit.thumbUrl)
                                             .frame(width: 120, height: 68)
                                             .clipShape(RoundedRectangle(cornerRadius: 6))
+                                            .overlay(alignment: .topLeading) { CardMarks(itemId: hit.id) }
                                         VStack(alignment: .leading, spacing: 3) {
                                             Text(hit.seriesTitle ?? "").font(.subheadline.weight(.semibold)).foregroundColor(Theme.textPrimary)
                                             Text([episodeLabel(season: hit.season, episode: hit.episode), hit.title].compactMap { $0 }.joined(separator: " · "))

@@ -373,3 +373,13 @@
 
 /* Settings */
 "games_open" = "Gry w przeglądarce";
+
+/* File status */
+"file_missing" = "Niedostępne";
+"file_reuploaded" = "Zreuploadowano";
+"file_play_unavailable" = "Plik niedostępny, nie można odtworzyć";
+"file_missing_note" = "Serwer nie znajduje pliku na dysku. Odtwarzanie wróci samo, gdy plik się pojawi.";
+"file_resolution" = "Rozdzielczość";
+"file_size" = "Rozmiar";
+"file_codec" = "Kodek";
+"file_length" = "Czas trwania";
