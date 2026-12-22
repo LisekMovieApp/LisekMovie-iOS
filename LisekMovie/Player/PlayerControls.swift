@@ -9,6 +9,8 @@ struct PlayerControls: View {
     @ObservedObject var previews: TrickplayImages
     let close: () -> Void
     let fill: (Bool) -> Void
+    /// Puts the video in a small window over other apps; nil where the device cannot.
+    var float: (() -> Void)?
 
     @State private var visible = true
     @State private var filled = false
@@ -82,6 +84,7 @@ struct PlayerControls: View {
             Spacer()
             TracksMenu(player: controller.player)
             RoutePicker().frame(width: 44, height: 44)
+            if let float { button("pip.enter", L.t("player_pip"), size: 18, action: float) }
             button(filled ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right", L.t("player_fill"), size: 18) {
                 filled.toggle()
                 fill(filled)
@@ -310,59 +313,4 @@ private struct RoutePicker: UIViewRepresentable {
     }
 
     func updateUIView(_ view: AVRoutePickerView, context: Context) {}
-}
-
-/// The picture of a player.
-final class PlayerPicture: UIView {
-    override class var layerClass: AnyClass { AVPlayerLayer.self }
-    var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }
-}
-
-/// The full-screen player: the picture under `PlayerControls`.
-final class VideoViewController: UIViewController {
-    private let controller: VideoPlayback
-    private let previews: TrickplayImages
-    private let picture = PlayerPicture()
-
-    init(_ controller: VideoPlayback, previews: TrickplayImages) {
-        self.controller = controller
-        self.previews = previews
-        super.init(nibName: nil, bundle: nil)
-        modalPresentationStyle = .fullScreen
-    }
-
-    @available(*, unavailable)
-    required init?(coder: NSCoder) { fatalError("not used") }
-
-    override var prefersStatusBarHidden: Bool { true }
-    override var prefersHomeIndicatorAutoHidden: Bool { true }
-
-    override func viewDidLoad() {
-        super.viewDidLoad()
-        view.backgroundColor = .black
-        picture.playerLayer.player = controller.player
-        picture.playerLayer.videoGravity = .resizeAspect
-        let controls = UIHostingController(rootView: PlayerControls(
-            controller: controller,
-            previews: previews,
-            close: { [weak self] in self?.dismiss(animated: true) },
-            fill: { [weak self] in self?.picture.playerLayer.videoGravity = $0 ? .resizeAspectFill : .resizeAspect }
-        ))
-        controls.view.backgroundColor = .clear
-        addChild(controls)
-        for part in [picture, controls.view!] {
-            part.frame = view.bounds
-            part.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-            view.addSubview(part)
-        }
-        controls.didMove(toParent: self)
-    }
-
-    override func viewDidDisappear(_ animated: Bool) {
-        super.viewDidDisappear(animated)
-        if isBeingDismissed || presentingViewController == nil {
-            controller.close()
-            previews.clear()
-        }
-    }
 }

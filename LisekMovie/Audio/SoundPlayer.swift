@@ -95,6 +95,8 @@ class SoundPlayer: ObservableObject {
     }
 
     func start() {
+        // Not two sounds at once: a video in the small window ends.
+        VideoViewController.floating?.finish()
         guard player.currentItem != nil else { return }
         wanted = true
         try? AVAudioSession.sharedInstance().setActive(true)

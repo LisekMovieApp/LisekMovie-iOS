@@ -480,6 +480,8 @@ enum PlayerPresenter {
 
     /// Opens the player screen for `playback`.
     static func present(_ app: AppModel, _ playback: VideoPlayback) -> Bool {
+        // One video at a time: the one in the small window makes room.
+        VideoViewController.floating?.finish()
         guard let top = topViewController() else { return false }
         let vc: UIViewController
         if UserDefaults.standard.bool(forKey: systemPlayerKey) {
@@ -489,11 +491,14 @@ enum PlayerPresenter {
             playback.onItem = { [weak previews] in previews?.load($0) }
             vc = VideoViewController(playback, previews: previews)
         }
-        playback.onFail = { [weak vc, weak app] message in
-            vc?.dismiss(animated: true)
+        let close = { @MainActor [weak vc] in
+            if let vc = vc as? VideoViewController { vc.finish() } else { vc?.dismiss(animated: true) }
+        }
+        playback.onFail = { [weak app] message in
+            close()
             app?.alert = message ?? L.t("player_failed")
         }
-        playback.onFinish = { [weak vc] in vc?.dismiss(animated: true) }
+        playback.onFinish = close
         top.present(vc, animated: true)
         return true
     }
@@ -507,7 +512,7 @@ enum PlayerPresenter {
         vc.updatesNowPlayingInfoCenter = false
         vc.player = controller.player
         vc.modalPresentationStyle = .fullScreen
-        // Picture in Picture closes this screen, which ends the playback: off in v0.1.
+        // Picture in picture closes this screen, which ends the playback: only the own player has it.
         vc.allowsPictureInPicturePlayback = false
         // Reconnecting, notices and the statistics, over the picture.
         let label = UILabel()

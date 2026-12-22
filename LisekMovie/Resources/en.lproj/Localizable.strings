@@ -178,6 +178,7 @@
 "player_back" = "Back 10 seconds";
 "player_forward" = "Forward 10 seconds";
 "player_fill" = "Fill the screen";
+"player_pip" = "Picture in picture";
 "player_position" = "Position";
 "player_position_of" = "%@ of %@";
 "player_audio" = "Audio";
