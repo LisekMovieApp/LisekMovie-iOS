@@ -427,7 +427,8 @@ final class PlaybackController: VideoPlayback {
     /// Sends one report; the answer sets the heartbeat interval.
     private func report(_ event: String) {
         guard let s = session else { return }
-        report(event, for: s, position: position)
+        // Before the first picture the player is at 0; reporting that would lose the saved place.
+        report(event, for: s, position: started ? position : lastPosition)
     }
 
     private func report(_ event: String, for s: StartResponse, position: Double) {
