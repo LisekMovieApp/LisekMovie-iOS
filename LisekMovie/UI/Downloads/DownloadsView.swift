@@ -125,7 +125,9 @@ struct DownloadButton: View {
     @State private var confirming = false
 
     var body: some View {
-        Group {
+        ZStack {
+            // Without anything inside, `task` below would never run and the button never come.
+            Color.clear.frame(width: 0, height: 0)
             if let d = downloads.download(itemId) {
                 Button { confirming = true } label: { icon(d) }
                     .buttonStyle(SoftButtonStyle())
