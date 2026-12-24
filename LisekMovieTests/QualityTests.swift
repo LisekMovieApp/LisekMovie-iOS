@@ -6,7 +6,8 @@ final class QualityTests: XCTestCase {
     /// A film above the server's conversion limit plays in the original quality.
     func testARefusedLowerQualityAsksForTheOriginal() async throws {
         let api = StubServer.client { call in
-            call.body.contains("max_height")
+            // The phone's own limits also carry a `max_height`; the bitrate comes only with a lower quality.
+            call.body.contains("max_bitrate_kbps")
                 ? (403, #"{"error_code":"transcode_limit_exceeded"}"#)
                 : (200, #"{"session_id":"s","item_id":"m","stream_url":"/x","mode":"direct_play"}"#)
         }
