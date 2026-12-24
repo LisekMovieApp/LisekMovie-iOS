@@ -57,8 +57,8 @@ actor ImageCache {
             ? 48 * 1024 * 1024 : 96 * 1024 * 1024
     }
 
-    func image(_ request: URLRequest, session: URLSession, target: ArtworkTarget) async -> UIImage? {
-        guard let url = request.url, target.width > 0, target.height > 0, !Task.isCancelled else { return nil }
+    func image(_ url: URL, target: ArtworkTarget, load: @escaping @Sendable (URL) async -> Data?) async -> UIImage? {
+        guard target.width > 0, target.height > 0, !Task.isCancelled else { return nil }
         let key = "\(target.width)x\(target.height)-\(target.fill)-\(url.absoluteString)" as NSString
         if let hit = memory.object(forKey: key) { return hit }
         let generation = memoryGeneration
@@ -68,12 +68,7 @@ actor ImageCache {
             task = current.task
             running[url]?.readers.insert(reader)
         } else {
-            task = Task<Data?, Never> {
-                guard let (data, response) = try? await session.data(for: request),
-                      let http = response as? HTTPURLResponse,
-                      (200..<300).contains(http.statusCode) else { return nil }
-                return data
-            }
+            task = Task<Data?, Never> { await load(url) }
             running[url] = Download(task: task, readers: [reader])
         }
         // Scrolling one cell away must not stop another cell using the same URL.
@@ -115,10 +110,16 @@ actor ImageCache {
 extension ApiClient {
     @MainActor
     func artwork(_ url: URL, target: ArtworkTarget) async -> UIImage? {
-        var request = URLRequest(url: url)
-        if let auth = authorization { request.setValue(auth, forHTTPHeaderField: "Authorization") }
         let cache = artworkCache
-        let image = await cache.image(request, session: urlSession, target: target)
+        var smaller: URL?
+        if let base = session?.baseURL {
+            smaller = await hello()?.variant(of: url, base: base, width: target.width, height: target.height)
+        }
+        var image = await cache.image(smaller ?? url, target: target) { await self.picture($0) }
+        // The original when the server could not scale it.
+        if image == nil, smaller != nil, !Task.isCancelled {
+            image = await cache.image(url, target: target) { await self.picture($0) }
+        }
         return cache === artworkCache && !Task.isCancelled ? image : nil
     }
 }

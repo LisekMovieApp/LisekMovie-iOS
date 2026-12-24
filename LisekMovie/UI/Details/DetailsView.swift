@@ -4,16 +4,22 @@ import SwiftUI
 /// series its seasons and episodes.
 struct DetailsView: View {
     @EnvironmentObject private var app: AppModel
+    @Environment(\.fileMarks) private var marks
     let itemId: String
 
     @State private var item: MediaItem?
     @State private var details: ItemDetails?
     @State private var flags = ItemFlags()
     @State private var state: WatchState?
+    /// Nil: not known, which never stops playing.
+    @State private var file: FileStatus?
     @State private var seasons: [SeasonCard] = []
     @State private var season: Int?
     @State private var episodes: [Episode] = []
     @State private var failed = false
+    /// The server keeps players together (feature `syncplay`).
+    @State private var canWatchTogether = false
+    @State private var together: TogetherItem?
 
     var body: some View {
         Group {
@@ -28,6 +34,8 @@ struct DetailsView: View {
         .screen()
         .navigationBarTitleDisplayMode(.inline)
         .task { if item == nil { await load() } }
+        .task { canWatchTogether = await app.api.has(Together.feature) }
+        .sheet(item: $together) { ShareRoomView(itemId: $0.id) }
         .onReceive(NotificationCenter.default.publisher(for: .lisekPlaybackEnded)) { _ in
             Task {
                 try? await Task.sleep(nanoseconds: 800_000_000)
@@ -40,15 +48,18 @@ struct DetailsView: View {
 
     private func load() async {
         failed = false
+        app.refreshFileMarks()
         do {
             async let media = app.api.mediaItem(itemId)
             async let info = try? app.api.itemDetails(itemId)
             async let itemFlags = try? app.api.itemState(itemId)
             async let watch = try? app.api.watchState(of: itemId)
+            async let fileStatus = try? app.api.fileStatus(itemId)
             let loaded = try await media
             details = await info
             flags = await itemFlags ?? ItemFlags()
             state = await watch
+            file = await fileStatus
             if loaded.isSeries {
                 seasons = (try? await app.api.seasonCards(itemId)) ?? []
                 let firstUnwatched = seasons.first(where: { ($0.unwatchedCount ?? 0) > 0 })?.season
@@ -66,6 +77,9 @@ struct DetailsView: View {
         episodes = (try? await app.api.season(itemId, number).episodes) ?? []
     }
 
+    /// The page's own answer is newer than the marks of all cards.
+    private var mark: FileMark? { file.map(\.mark) ?? marks.of(itemId) }
+
     // MARK: Content
 
     private func content(_ item: MediaItem) -> some View {
@@ -74,6 +88,7 @@ struct DetailsView: View {
                 header(item)
                 VStack(alignment: .leading, spacing: 16) {
                     actions(item).frame(maxWidth: .infinity)
+                    if let mark { FileNote(mark: mark, status: file) }
                     if let video = details?.video?.label, !video.isEmpty {
                         Divider().background(Theme.white10)
                         HStack(spacing: 12) {
@@ -158,7 +173,8 @@ struct DetailsView: View {
     @ViewBuilder
     private func actions(_ item: MediaItem) -> some View {
         let playId = item.isSeries ? seriesPlayId : item.id
-        let resuming = !item.isSeries && (state?.inProgress ?? false)
+        let missing = !item.isSeries && mark == .missing
+        let resuming = !item.isSeries && !missing && (state?.inProgress ?? false)
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 10) {
                 if let playId {
@@ -168,6 +184,9 @@ struct DetailsView: View {
                         Label(resuming ? L.t("resume") : L.t("play"), systemImage: "play.fill")
                     }
                     .buttonStyle(GoldButtonStyle())
+                    .disabled(missing)
+                    .opacity(missing ? 0.4 : 1)
+                    .accessibilityHint(missing ? L.t("file_play_unavailable") : "")
                 }
                 if resuming {
                     Button {
@@ -195,8 +214,16 @@ struct DetailsView: View {
                     }
                     .buttonStyle(SoftButtonStyle())
                     .accessibilityLabel(L.t("watched"))
+                    if !missing { DownloadButton(make: { newDownload(item) }, itemId: item.id) }
                 }
             }
+            if !item.isSeries, !missing, canWatchTogether {
+                Button { together = TogetherItem(id: item.id) } label: {
+                    Label(L.t("together_watch"), systemImage: "person.2.fill")
+                }
+                .buttonStyle(SoftButtonStyle())
+            }
+            if !item.isSeries { FormatNote(itemId: item.id) }
             if resuming, let state {
                 VStack(alignment: .leading, spacing: 4) {
                     ProgressLine(value: state.progress).frame(maxWidth: 240)
@@ -204,6 +231,22 @@ struct DetailsView: View {
                 }
             }
         }
+    }
+
+    private func newDownload(_ item: MediaItem) -> Download? {
+        guard let server = app.session?.server.id else { return nil }
+        return Download(
+            itemId: item.id, serverId: server, title: item.displayTitle,
+            season: item.season, episode: item.episode, imagePath: item.posterUrl
+        )
+    }
+
+    private func newDownload(_ episode: Episode) -> Download? {
+        guard let server = app.session?.server.id else { return nil }
+        return Download(
+            itemId: episode.id, serverId: server, title: episode.title ?? "", seriesTitle: item?.displayTitle,
+            season: season, episode: episode.episode, imagePath: item?.posterUrl
+        )
     }
 
     /// The first season with something unwatched, else the first one (as the web panel).
@@ -267,12 +310,25 @@ struct DetailsView: View {
                 }
                 LazyVStack(spacing: 14) {
                     ForEach(episodes) { episode in
-                        Button {
-                            PlayerPresenter.play(app, itemId: episode.id)
-                        } label: {
-                            EpisodeRow(episode: episode)
+                        let missing = marks.of(episode.id) == .missing
+                        HStack(spacing: 8) {
+                            Button {
+                                PlayerPresenter.play(app, itemId: episode.id)
+                            } label: {
+                                EpisodeRow(episode: episode)
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(missing)
+                            .accessibilityHint(missing ? L.t("file_play_unavailable") : "")
+                            .contextMenu {
+                                if canWatchTogether, !missing {
+                                    Button { together = TogetherItem(id: episode.id) } label: {
+                                        Label(L.t("together_watch"), systemImage: "person.2.fill")
+                                    }
+                                }
+                            }
+                            if !missing { DownloadButton(make: { newDownload(episode) }, itemId: episode.id) }
                         }
-                        .buttonStyle(.plain)
                     }
                 }
             }
@@ -298,6 +354,7 @@ struct EpisodeRow: View {
             }
             .frame(width: 140, height: 79)
             .clipShape(RoundedRectangle(cornerRadius: 6))
+            .overlay(alignment: .topLeading) { CardMarks(itemId: episode.id) }
             .overlay(alignment: .topTrailing) {
                 if episode.watched == true {
                     Image(systemName: "checkmark.circle.fill")
@@ -317,6 +374,7 @@ struct EpisodeRow: View {
                 if let overview = episode.overview, !overview.isEmpty {
                     Text(overview).font(.caption).foregroundColor(Theme.textMuted).lineLimit(3)
                 }
+                FormatNote(itemId: episode.id)
             }
             Spacer(minLength: 0)
         }

@@ -115,6 +115,14 @@ struct EditServerView: View {
 
     var body: some View {
         Form {
+            FoundServersSection { server in
+                address = Addresses.key(server.address)
+                if name.isEmpty { name = server.name }
+                save()
+            }
+            .disabled(checking)
+            .listRowBackground(Theme.surface)
+
             Section {
                 TextField(L.t("field_server"), text: $address)
                     .keyboardType(.URL)

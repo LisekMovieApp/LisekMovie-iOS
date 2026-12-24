@@ -16,6 +16,7 @@ enum Theme {
     static let border = Color(hex: 0x404040)
     static let white10 = Color.white.opacity(0.10)
     static let error = Color(hex: 0xFF6467)
+    static let warning = Color(hex: 0xFF8904)
     static let success = Color(hex: 0x00D492)
 
     static let radius: CGFloat = 8

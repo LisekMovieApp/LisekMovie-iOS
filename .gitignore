@@ -8,5 +8,14 @@ xcuserdata/
 *.ipa
 *.p12
 *.mobileprovision
+*.key
+*.sec
+minisign.key
+*.pem
+*.pfx
+*.jks
+*.keystore
+keys/
+klucze/
 .env
 .DS_Store

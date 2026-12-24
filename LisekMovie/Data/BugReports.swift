@@ -5,12 +5,6 @@ import OSLog
 // `/api/client/hello`). The API is proposed in LisekMovie-Desktop
 // proposals/BUG_REPORTS.md; the desktop and Android clients send the same report.
 
-/// The part of `/api/client/hello` this client reads.
-struct ClientHello: Decodable {
-    var product: String?
-    var features: [String]?
-}
-
 /// The JSON part `report` of `POST /api/reports` (keys become snake_case).
 struct BugReportRequest: Encodable {
     var description: String

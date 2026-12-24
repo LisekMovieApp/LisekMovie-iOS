@@ -9,8 +9,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.1.5"
-    CURRENT_PROJECT_VERSION: "6"
+    MARKETING_VERSION: "0.2.0"
+    CURRENT_PROJECT_VERSION: "7"
 targets:
   LisekMovie:
     type: application
@@ -28,6 +28,17 @@ targets:
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         CODE_SIGN_STYLE: Automatic
         ENABLE_PREVIEWS: NO
+  LisekMovieTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: LisekMovieTests
+    dependencies:
+      - target: LisekMovie
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.lisekmovie.ios.tests
+        GENERATE_INFOPLIST_FILE: YES
 schemes:
   LisekMovie:
     build:
@@ -35,5 +46,9 @@ schemes:
         LisekMovie: all
     run:
       config: Debug
+    test:
+      config: Debug
+      targets:
+        - LisekMovieTests
     archive:
       config: Release

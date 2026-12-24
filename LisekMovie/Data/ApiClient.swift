@@ -8,6 +8,8 @@ struct ApiError: Error {
     var detail: String?
     /// Why the server could not be reached (status 0).
     var problem: ConnectionProblem?
+    /// Seconds to wait before the next try, when the server said so (429).
+    var retryAfter: Int?
 
     var isUnauthorized: Bool { status == 401 }
 
@@ -32,11 +34,25 @@ struct ApiError: Error {
             case nil: return L.t("error_connect")
             }
         case (_, "transcode_capacity_reached"?): return L.t("error_server_busy")
-        case (429, _): return L.t("error_too_many_attempts")
+        case (_, "transcode_limit_exceeded"?): return L.t("error_transcode_limit")
+        case (_, "media_file_unavailable"?): return L.t("error_file_unavailable")
+        case (_, "password_change_required"?): return L.t("password_change_required")
+        case (429, _), (_, "account_locked"?): return limitMessage
         case (503, _): return L.t("error_server_not_ready")
         case (500...599, _): return L.t("error_server_failure")
         default: return L.t("error_generic")
         }
+    }
+
+    /// Too many attempts: with the time to wait, when the server gave it.
+    var limitMessage: String {
+        guard let retryAfter else { return L.t("error_too_many_attempts") }
+        return L.f("error_too_many_attempts_wait", Self.waitText(retryAfter))
+    }
+
+    /// `45 s`, or minutes and seconds: `14:37`.
+    static func waitText(_ seconds: Int) -> String {
+        seconds < 60 ? "\(seconds) s" : String(format: "%d:%02d", seconds / 60, seconds % 60)
     }
 }
 
@@ -95,13 +111,17 @@ struct Session: Equatable {
 ///
 /// The session token goes only in the `Authorization` header, never in a URL.
 /// Media streams use the item-scoped `?ticket=` the server puts in `stream_url`.
+/// An expired session is renewed (`SessionRenewer`) and the call is sent once more.
 final class ApiClient {
     let info: ClientInfo
     let urlSession: URLSession
     /// The current session; set by AppModel on the main thread.
     var session: Session? {
         didSet {
-            if oldValue != session { artworkCache = ImageCache() }
+            // A renewed session is the same account: its pictures stay.
+            var renewed = oldValue
+            if let token = session?.token { renewed?.token = token }
+            if renewed != session { artworkCache = ImageCache() }
         }
     }
     private(set) var artworkCache = ImageCache()
@@ -120,12 +140,32 @@ final class ApiClient {
         return e
     }()
 
-    init(info: ClientInfo) {
+    private let renewer: SessionRenewer
+    private let hellos = HelloCache()
+
+    init(
+        info: ClientInfo,
+        configuration: URLSessionConfiguration = .default,
+        keeper: TokenKeeper = KeychainTokens(),
+        clock: @escaping @Sendable () -> ContinuousClock.Instant = { ContinuousClock.now }
+    ) {
         self.info = info
-        let config = URLSessionConfiguration.default
+        let config = configuration
         config.timeoutIntervalForRequest = 20
         config.waitsForConnectivity = false
-        urlSession = URLSession(configuration: config)
+        let connections = URLSession(configuration: config)
+        urlSession = connections
+        renewer = SessionRenewer(keeper: keeper, clock: clock) { refreshToken, base in
+            guard let url = Self.join(base, "api/auth/refresh") else { throw ApiError(status: 0, code: "bad_url") }
+            var request = URLRequest(url: url)
+            request.httpMethod = "POST"
+            request.setValue("application/json", forHTTPHeaderField: "Accept")
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = try Self.encoder.encode(RefreshRequest(refreshToken: refreshToken))
+            let (data, response) = try await Self.load(request, connections)
+            guard (200..<300).contains(response.statusCode) else { throw Self.refusal(data, response) }
+            return try Self.decode(data)
+        }
     }
 
     // MARK: Public endpoints
@@ -153,6 +193,46 @@ final class ApiClient {
         return try decode(try await send("POST", "api/auth/login", body: encode(body), base: base, authed: false))
     }
 
+    /// `POST /api/auth/device/start`: a short code the user approves on another
+    /// device (`/link` in the web panel). An older server answers 404.
+    func startDeviceCode(_ base: URL) async throws -> DeviceCodeStart {
+        let body = DeviceCodeStartRequest(client: info.client, device: info.device, deviceId: info.deviceId, clientVersion: info.version)
+        return try decode(try await send("POST", "api/auth/device/start", body: encode(body), base: base, authed: false))
+    }
+
+    /// `POST /api/auth/device/token`: one poll. Call it every `interval` seconds
+    /// (plus 5 after `slowDown`).
+    func pollDeviceCode(_ base: URL, _ deviceCode: String) async throws -> DevicePoll {
+        do {
+            let body = try encode(DeviceCodeTokenRequest(deviceCode: deviceCode))
+            return .approved(try decode(try await send("POST", "api/auth/device/token", body: body, base: base, authed: false)))
+        } catch let e as ApiError where e.status == 400 || e.status == 422 {
+            switch e.code {
+            case "authorization_pending": return .pending
+            case "slow_down": return .slowDown
+            case "access_denied": return .denied
+            default: return .expired
+            }
+        }
+    }
+
+    /// `GET /api/client/hello` on `base`. Older servers answer 404 or the web panel's page.
+    func hello(_ base: URL, timeout: TimeInterval? = nil) async throws -> ClientHello {
+        try decode(try await send("GET", "api/client/hello", base: base, authed: false, timeout: timeout))
+    }
+
+    /// What the active server says about itself, asked once; nil for servers without it.
+    func hello() async -> ClientHello? {
+        guard let base = session?.baseURL else { return nil }
+        return await hellos.hello(base) { [weak self] in try? await self?.hello(base) }
+    }
+
+    /// Whether the active server announces `feature`.
+    func has(_ feature: String) async -> Bool { await hello()?.has(feature) == true }
+
+    /// A WebSocket to the server; `hello` is its first frame.
+    func socket(_ url: URL, hello: String) -> TextConnection { TextSocket(urlSession, url, hello: hello) }
+
     // MARK: Signed-in endpoints
 
     func logout() async {
@@ -160,6 +240,21 @@ final class ApiClient {
     }
 
     func me() async throws -> User { try await get("api/auth/me") }
+
+    /// `POST /api/auth/password`. The server ends the old session and answers with a new one.
+    /// `restricted` names a session that is not the current one: a login that must change
+    /// its temporary password first.
+    func changePassword(current: String?, new: String, restricted: Session? = nil) async throws -> LoginResponse {
+        let body = try encode(PasswordRequest(currentPassword: current, newPassword: new))
+        guard let restricted else { return try decode(try await send("POST", "api/auth/password", body: body)) }
+        let headers = ["Authorization": authorization(restricted.token)]
+        return try decode(try await send("POST", "api/auth/password", body: body, base: restricted.baseURL, authed: false, headers: headers))
+    }
+
+    /// The access token of the session lives for `seconds` from now.
+    func expires(_ token: String, in seconds: Int?) async {
+        await renewer.expires(token, in: seconds)
+    }
 
     /// `PUT /api/users/me/language`: the account's interface language (`pl` or `en`).
     func setLanguage(_ language: String) async throws {
@@ -221,6 +316,23 @@ final class ApiClient {
         }
     }
 
+    /// Seek-bar previews; nil when the server has none for this video.
+    func trickplay(_ itemId: String) async throws -> TrickplayManifest? {
+        do {
+            return try await get("api/media/\(seg(itemId))/trickplay")
+        } catch let e as ApiError where e.status == 404 {
+            return nil
+        }
+    }
+
+    // MARK: Downloads
+
+    func access() async throws -> MyAccess { try await get("api/me/access") }
+
+    func downloadTicket(_ itemId: String) async throws -> DownloadTicket {
+        try decode(try await send("POST", "api/media/\(seg(itemId))/download-ticket", body: Data("{}".utf8)))
+    }
+
     // MARK: URLs
 
     /// Absolute URL of a server-relative path (`poster_url`, `stream_url`, ...).
@@ -230,23 +342,12 @@ final class ApiClient {
         return Self.join(base, path)
     }
 
-    /// The `Authorization` header value of the current session, or nil when signed out.
-    var authorization: String? {
-        guard let token = session?.token else { return nil }
-        return "LisekMovie Client=\"\(safe(info.client))\", Device=\"\(safe(info.device))\", " +
+    func authorization(_ token: String) -> String {
+        "LisekMovie Client=\"\(safe(info.client))\", Device=\"\(safe(info.device))\", " +
             "DeviceId=\"\(safe(info.deviceId))\", Version=\"\(safe(info.version))\", Token=\"\(token)\""
     }
 
     // MARK: Bug reports
-
-    /// The server's feature flags from `/api/client/hello`; empty for servers without it.
-    func features() async -> [String] {
-        guard let base = session?.baseURL else { return [] }
-        guard let data = try? await send("GET", "api/client/hello", base: base, authed: false),
-              let hello = try? Self.decoder.decode(ClientHello.self, from: data),
-              hello.product == "lisek-server" else { return [] }
-        return hello.features ?? []
-    }
 
     /// `POST /api/reports` (feature `bug_reports`): a bug report with an optional JPEG picture.
     func sendBugReport(_ report: BugReportRequest, picture: Data?) async throws -> BugReportCreated {
@@ -269,66 +370,132 @@ final class ApiClient {
 
     // MARK: Plumbing
 
-    private func get<T: Decodable>(_ path: String) async throws -> T {
+    func get<T: Decodable>(_ path: String) async throws -> T {
         try decode(try await send("GET", path))
     }
 
-    private func send(
+    func send(
         _ method: String,
         _ path: String,
         body: Data? = nil,
         base: URL? = nil,
         authed: Bool = true,
-        contentType: String = "application/json"
+        contentType: String = "application/json",
+        headers: [String: String] = [:],
+        timeout: TimeInterval? = nil
     ) async throws -> Data {
         guard let root = base ?? session?.baseURL else { throw ApiError(status: 401, code: "missing_token") }
         guard let url = Self.join(root, path) else { throw ApiError(status: 0, code: "bad_url") }
         var request = URLRequest(url: url)
         request.httpMethod = method
+        if let timeout { request.timeoutInterval = timeout }
         request.setValue("application/json", forHTTPHeaderField: "Accept")
+        for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
         if let body {
             request.httpBody = body
             request.setValue(contentType, forHTTPHeaderField: "Content-Type")
         }
-        if authed {
-            guard let auth = authorization else { throw ApiError(status: 401, code: "missing_token") }
-            request.setValue(auth, forHTTPHeaderField: "Authorization")
-        }
         let data: Data
-        let response: URLResponse
+        let response: HTTPURLResponse
         do {
-            (data, response) = try await urlSession.data(for: request)
+            (data, response) = try await authed ? signed(request) : Self.load(request, urlSession)
         } catch {
-            let failure = ApiError.unreachable(error)
+            let failure = error as? ApiError ?? .unreachable(error)
             LastFailure.shared.error = failure
             throw failure
         }
-        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        guard (200..<300).contains(status) else {
-            // Status first, error_code second; the body may be empty or not JSON.
-            let code = (try? Self.decoder.decode(ErrorBody.self, from: data))?.errorCode
-            if authed && status == 401 {
+        guard (200..<300).contains(response.statusCode) else {
+            if authed && response.statusCode == 401 {
                 let handler = onUnauthorized
                 await MainActor.run { handler?() }
             }
-            let failure = ApiError(status: status, code: code)
+            let failure = Self.refusal(data, response)
             LastFailure.shared.error = failure
             throw failure
         }
         return data
     }
 
-    private func decode<T: Decodable>(_ data: Data) throws -> T {
+    /// The answer to `request` sent with the session header. When the server refuses
+    /// the token as expired, renews the session and sends the request once more.
+    /// Throws `ApiError` when there is no answer.
+    func signed(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        guard var current = session else { throw ApiError(status: 401, code: "missing_token") }
+        func send(_ token: String) async throws -> (Data, HTTPURLResponse) {
+            var request = request
+            request.setValue(authorization(token), forHTTPHeaderField: "Authorization")
+            return try await Self.load(request, urlSession)
+        }
+        // Not renewed: the token may still do, and a refusal is handled below.
+        if await renewer.endsSoon(current.token), case .renewed(let token) = await renew(current) { current.token = token }
+        let first = try await send(current.token)
+        // Other 401 answers (a wrong password) are not about the token.
+        guard first.1.statusCode == 401, Self.refusal(first.0, first.1).code == "invalid_token" else { return first }
+        switch await renew(current) {
+        case .renewed(let token): return try await send(token)
+        case .failed(let error): throw error
+        case .refused: return first
+        }
+    }
+
+    /// Whether the session's token is about to expire.
+    func endsSoon() async -> Bool {
+        guard let token = session?.token else { return false }
+        return await renewer.endsSoon(token)
+    }
+
+    /// Renews the session; the current one goes on with the new token.
+    private func renew(_ old: Session) async -> SessionRenewer.Outcome {
+        let outcome = await renewer.renew(old)
+        if case .renewed(let token) = outcome {
+            await MainActor.run {
+                if session?.server.id == old.server.id, session?.token == old.token { session?.token = token }
+            }
+        }
+        return outcome
+    }
+
+    /// A picture of the signed-in server, or nil. Other servers never get the session header.
+    func picture(_ url: URL) async -> Data? {
+        let base = session?.baseURL
+        let own = url.host == base?.host && url.port == base?.port && url.scheme == base?.scheme
+        let request = URLRequest(url: url)
+        guard let (data, response) = try? await own ? signed(request) : Self.load(request, urlSession),
+              (200..<300).contains(response.statusCode) else { return nil }
+        return data
+    }
+
+    private static func load(_ request: URLRequest, _ connections: URLSession) async throws -> (Data, HTTPURLResponse) {
+        do {
+            let (data, response) = try await connections.data(for: request)
+            guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+            return (data, http)
+        } catch {
+            throw ApiError.unreachable(error)
+        }
+    }
+
+    /// Status first, `error_code` second; the body may be empty or not JSON.
+    private static func refusal(_ data: Data, _ response: HTTPURLResponse) -> ApiError {
+        let body = try? decoder.decode(ErrorBody.self, from: data)
+        let header = response.value(forHTTPHeaderField: "Retry-After").flatMap(Double.init)
+        let wait = (header ?? body?.retryAfter).flatMap { Int(exactly: $0.rounded(.up)) }
+        return ApiError(status: response.statusCode, code: body?.errorCode, retryAfter: wait.flatMap { $0 > 0 ? $0 : nil })
+    }
+
+    func decode<T: Decodable>(_ data: Data) throws -> T { try Self.decode(data) }
+
+    private static func decode<T: Decodable>(_ data: Data) throws -> T {
         let input = data.isEmpty ? Data("null".utf8) : data
         do {
-            return try Self.decoder.decode(T.self, from: input)
+            return try decoder.decode(T.self, from: input)
         } catch {
             // HTML instead of JSON: usually not a LisekMovie server or a wrong path.
             throw ApiError(status: 200, code: "decode", detail: String(describing: error))
         }
     }
 
-    private func encode<T: Encodable>(_ value: T) throws -> Data {
+    func encode<T: Encodable>(_ value: T) throws -> Data {
         try Self.encoder.encode(value)
     }
 
@@ -348,7 +515,7 @@ final class ApiClient {
     }()
 
     /// One path segment or query value, percent-encoded.
-    private func seg(_ value: String) -> String {
+    func seg(_ value: String) -> String {
         value.addingPercentEncoding(withAllowedCharacters: Self.segmentAllowed) ?? value
     }
 

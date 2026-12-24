@@ -20,9 +20,10 @@
 "error_invalid_address" = "To nie jest poprawny adres.";
 "error_invalid_credentials" = "Nieprawidłowa nazwa użytkownika lub hasło.";
 "error_not_lisek" = "Pod tym adresem nie odpowiada serwer LisekMovie.";
-"error_password_change" = "To konto musi zmienić hasło. Zrób to w panelu webowym, potem zaloguj się tutaj.";
 "error_server_not_ready" = "Serwer nie jest jeszcze skonfigurowany. Dokończ konfigurację w panelu webowym.";
 "error_too_many_attempts" = "Zbyt wiele prób. Spróbuj ponownie później.";
+"error_too_many_attempts_wait" = "Zbyt wiele prób. Spróbuj ponownie za %@.";
+"error_file_unavailable" = "Ten materiał jest chwilowo niedostępny.";
 "favorite" = "Ulubione";
 "field_password" = "Hasło";
 "field_server" = "Adres serwera";
@@ -129,6 +130,8 @@
 "player_reconnecting" = "Utracono połączenie z serwerem. Łączę ponownie…";
 "player_reconnect_attempt" = "Próba %ld z %ld";
 "player_reconnected" = "Połączenie wróciło, oglądasz dalej.";
+"error_transcode_limit" = "Ten film przekracza limity konwersji ustawione przez administratora serwera.";
+"player_original_only" = "Serwer nie potrafi obniżyć jakości tego filmu. Odtwarzam w oryginalnej.";
 "player_quality_lowered" = "Wolne połączenie: obniżono jakość do %@.";
 "quality_original" = "Oryginalna";
 "stats_title" = "Statystyki odtwarzania";
@@ -147,3 +150,263 @@
 "stats_stalls" = "Zacięcia (2 min)";
 "settings_stats" = "Statystyki odtwarzania";
 "settings_stats_footer" = "Pokazuje nad filmem tryb, jakość, bitrate, bufor i zacięcia.";
+
+/* Password change, sign-in with a code */
+"password_change" = "Zmień hasło";
+"password_change_required" = "Administrator wymaga ustawienia nowego hasła przed dalszym korzystaniem.";
+"password_current" = "Obecne hasło";
+"password_new" = "Nowe hasło";
+"password_repeat" = "Powtórz nowe hasło";
+"password_hint" = "Co najmniej %ld znaków.";
+"password_save" = "Zapisz hasło";
+"password_changed" = "Hasło zmienione. Inne urządzenia zalogowane na to konto muszą zalogować się ponownie.";
+"password_wrong_current" = "Obecne hasło jest nieprawidłowe.";
+"password_must_differ" = "Nowe hasło musi się różnić od obecnego.";
+"password_too_short" = "Nowe hasło jest za krótkie.";
+"password_current_required" = "Podaj obecne hasło.";
+"password_mismatch" = "Nowe hasła są puste albo się różnią.";
+"sign_in_with_code" = "Zaloguj kodem";
+"code_hint" = "Na telefonie lub komputerze, na którym jesteś już zalogowany, otwórz ten adres i wpisz kod:";
+"code_scan_hint" = "Albo zeskanuj kod aparatem drugiego telefonu.";
+"code_waiting" = "Czekam na potwierdzenie… Kod jest ważny 10 minut.";
+"code_denied" = "Logowanie zostało odrzucone.";
+"code_expired" = "Kod wygasł. Spróbuj ponownie.";
+"code_unsupported" = "Ten serwer nie obsługuje logowania kodem. Zaktualizuj serwer albo zaloguj się hasłem.";
+
+/* Player controls */
+"close" = "Zamknij";
+"player_play" = "Odtwarzaj";
+"player_pause" = "Pauza";
+"player_back" = "10 sekund wstecz";
+"player_forward" = "10 sekund do przodu";
+"player_fill" = "Wypełnij ekran";
+"player_pip" = "Obraz w obrazie";
+"player_position" = "Miejsce w filmie";
+"player_position_of" = "%@ z %@";
+"player_audio" = "Dźwięk";
+"player_subtitles" = "Napisy";
+"player_subtitles_off" = "Wyłączone";
+"player_subtitles_forced" = "wymuszone";
+"player_tracks" = "Dźwięk i napisy";
+"settings_system_player" = "Odtwarzacz systemowy";
+"settings_system_player_footer" = "Ekran odtwarzania z iPhone'a zamiast własnego. Bez miniatur na pasku przewijania.";
+
+/* Remote control */
+"remote_message" = "Wiadomość od administratora";
+"remote_warning" = "Ostrzeżenie od administratora";
+"remote_ok" = "OK";
+
+/* Servers on the home network */
+"servers_found_title" = "Znalezione w Twojej sieci";
+"servers_found_none" = "Szukam serwerów… Jeśli nic się nie pojawi, wpisz adres.";
+
+/* Downloads */
+"downloads_title" = "Pobrane";
+"download" = "Pobierz";
+"download_retry" = "Ponów pobieranie";
+"download_queued" = "Czeka na pobranie";
+"download_progress" = "%@ z %@";
+"download_waiting" = "Wstrzymane: brak połączenia z serwerem";
+"download_failed" = "Nie udało się pobrać";
+"download_not_allowed" = "Pobieranie jest wyłączone dla tego konta";
+"download_format" = "iPhone nie odtworzy tego pliku bez serwera (%@). Pobrać można filmy MP4 i MOV, ten oglądaj z połączeniem.";
+"download_format_note" = "Nie można pobrać: ten format nie otworzy się na iPhonie (%@)";
+"download_no_space" = "Za mało wolnego miejsca w telefonie.";
+"download_delete" = "Usuń pobrany plik";
+"download_cancel" = "Anuluj pobieranie";
+"download_delete_title" = "Usunąć %@?";
+"download_delete_body" = "Plik zostanie usunięty z telefonu. Postęp oglądania zostaje na serwerze.";
+"downloads_space" = "Zajęte %@ · wolne %@";
+"downloads_empty" = "Nic jeszcze nie pobrano. Użyj „Pobierz” przy filmie lub odcinku, żeby oglądać bez połączenia.";
+"downloads_not_synced" = "Postęp jeszcze niewysłany";
+
+/* Music */
+"music_albums" = "Albumy";
+"music_artists" = "Wykonawcy";
+"music_tracks" = "Utwory";
+"music_playlists" = "Playlisty";
+"music_liked" = "Polubione";
+"music_empty" = "Nie ma tu jeszcze muzyki.";
+"music_album" = "Album";
+"music_artist" = "Wykonawca";
+"music_playlist" = "Playlista";
+"music_top_tracks" = "Popularne utwory";
+"music_appears_on" = "Występuje na";
+"music_album_count" = "Albumy: %ld";
+"music_track_count" = "Utwory: %ld";
+"music_shuffle" = "Losowo";
+"music_add_to_queue" = "Dodaj do kolejki";
+"music_play_next" = "Odtwórz jako następny";
+"music_add_to_playlist" = "Dodaj do playlisty";
+"music_go_to_album" = "Przejdź do albumu";
+"music_go_to_artist" = "Przejdź do wykonawcy";
+"music_more" = "Więcej";
+"music_like" = "Polub";
+"music_unlike" = "Usuń polubienie";
+"music_new_playlist" = "Nazwa nowej playlisty";
+"music_create_playlist" = "Utwórz i dodaj";
+"music_added_to_playlist" = "Dodano do playlisty.";
+"music_action_failed" = "Nie udało się. Spróbuj ponownie.";
+"music_delete_playlist" = "Usuń playlistę";
+"music_delete_playlist_title" = "Usunąć playlistę \"%@\"? Utwory zostaną w bibliotece.";
+"music_previous" = "Poprzedni";
+"music_next" = "Następny";
+"music_close" = "Zatrzymaj i zamknij odtwarzacz";
+"music_repeat_off" = "Powtarzanie: wyłączone";
+"music_repeat_all" = "Powtarzanie: wszystko";
+"music_repeat_one" = "Powtarzanie: ten utwór";
+"music_lyrics" = "Tekst";
+"music_no_lyrics" = "Ten utwór nie ma tekstu.";
+"music_queue" = "Kolejka";
+"music_remove_from_queue" = "Usuń z kolejki";
+"music_player_failed" = "Nie udało się odtworzyć utworu.";
+"music_genres" = "Gatunki";
+"music_no_genres" = "Utwory nie mają gatunków w tagach.";
+"music_genre_clear" = "Gatunek: %@";
+
+/* Audiobooks */
+"books_audiobook" = "Audiobook";
+"books_filter_all" = "Wszystkie";
+"books_filter_in_progress" = "W trakcie";
+"books_filter_unheard" = "Nieprzesłuchane";
+"books_filter_heard" = "Przesłuchane";
+"books_sort" = "Sortuj";
+"books_sort_title" = "Tytuł";
+"books_sort_author" = "Autor";
+"books_sort_series" = "Seria";
+"books_sort_recent" = "Ostatnio dodane";
+"books_sort_listened" = "Ostatnio słuchane";
+"books_search_audio" = "Szukaj tytułu, autora, lektora";
+"books_empty_audio" = "Ta biblioteka nie ma jeszcze audiobooków.";
+"books_no_results" = "Nic nie pasuje do wybranych filtrów.";
+"books_narrator" = "Lektor";
+"books_listen" = "Słuchaj";
+"books_continue_listening" = "Słuchaj dalej";
+"books_from_start" = "Od początku";
+"books_mark_heard" = "Oznacz jako przesłuchane";
+"books_unmark_heard" = "Oznacz jako nieprzesłuchane";
+"books_chapters" = "Rozdziały";
+"books_no_chapters" = "Brak rozdziałów.";
+"books_bookmarks" = "Zakładki";
+"books_no_bookmarks" = "Brak zakładek.";
+"books_add_bookmark" = "Zakładka w %1$@";
+"books_delete_bookmark" = "Usuń zakładkę";
+"books_no_files" = "Ten audiobook nie ma plików.";
+"books_skip_back" = "15 sekund do tyłu";
+"books_skip_forward" = "30 sekund do przodu";
+"books_prev_chapter" = "Poprzedni rozdział";
+"books_next_chapter" = "Następny rozdział";
+"books_speed" = "Prędkość";
+
+/* Audio player */
+"audio_open" = "Otwiera odtwarzacz";
+"nothing_found" = "Nic nie znaleziono.";
+"books_chapter_n" = "Rozdział %ld";
+"books_sleep" = "Wyłącznik czasowy";
+"books_sleep_chapter" = "Do końca rozdziału";
+"books_sleep_off" = "Wyłącz";
+
+/* E-books */
+"ebooks_ebook" = "E-book";
+"ebooks_search" = "Szukaj tytułu, autora, serii";
+"ebooks_empty" = "W tej bibliotece nie ma jeszcze książek.";
+"ebooks_filter_unread" = "Nieprzeczytane";
+"ebooks_filter_read" = "Przeczytane";
+"ebooks_sort_read" = "Ostatnio czytane";
+"ebooks_percent" = "Przeczytano %1$ld%%";
+"ebooks_read" = "Czytaj";
+"ebooks_continue" = "Czytaj dalej";
+"ebooks_mark_read" = "Oznacz jako przeczytane";
+"ebooks_mark_unread" = "Oznacz jako nieprzeczytane";
+"ebooks_formats" = "Formaty";
+"ebooks_open_reader" = "otwórz w czytniku";
+"ebooks_open_comic" = "otwórz jako komiks";
+"ebooks_open_converted" = "serwer zamieni na EPUB";
+"ebooks_open_external" = "otwórz w innej aplikacji";
+"ebooks_download_failed" = "Nie udało się pobrać pliku.";
+"ebooks_no_viewer" = "Na tym urządzeniu nie ma aplikacji, która otworzy ten plik.";
+"ebooks_contents" = "Spis treści";
+"ebooks_theme_dark" = "Ciemny";
+"ebooks_theme_sepia" = "Sepia";
+"ebooks_theme_light" = "Jasny";
+"ebooks_page" = "Strona %1$ld z %2$ld";
+"ebooks_first_page" = "Pierwsza strona";
+"ebooks_prev_page" = "Poprzednia strona";
+"ebooks_next_page" = "Następna strona";
+"ebooks_last_page" = "Ostatnia strona";
+"ebooks_annotations" = "Zakładki i notatki";
+"ebooks_add_bookmark" = "Dodaj zakładkę";
+"ebooks_no_annotations" = "Brak zakładek i notatek.";
+"ebooks_delete_annotation" = "Usuń";
+"ebooks_note_optional" = "Notatka (opcjonalnie)";
+"ebooks_highlight" = "Zaznacz";
+"ebooks_highlight_hint" = "Zaznacz tekst w książce, aby dodać zaznaczenie lub notatkę.";
+"ebooks_kind_bookmark" = "Zakładka";
+"ebooks_kind_highlight" = "Zaznaczenie";
+"ebooks_kind_note" = "Notatka";
+"ebooks_color_yellow" = "Żółty";
+"ebooks_color_green" = "Zielony";
+"ebooks_color_blue" = "Niebieski";
+"ebooks_color_pink" = "Różowy";
+
+/* Reader */
+"ebooks_not_here" = "nie do otwarcia na iPhonie";
+"ebooks_larger" = "Większy tekst";
+"ebooks_smaller" = "Mniejszy tekst";
+"ebooks_look" = "Wygląd czytnika";
+
+/* Live TV */
+"nav_live_tv" = "Telewizja na żywo";
+"live_now" = "Teraz";
+"live_all_channels" = "Wszystkie kanały";
+"live_no_channels" = "Brak kanałów. Administrator dodaje je w Panel administratora → Biblioteki → Telewizja na żywo.";
+"live_load_failed" = "Nie udało się wczytać przewodnika.";
+"live_no_guide" = "Brak informacji o programie";
+"live_next_up" = "Następnie o %1$@: %2$@";
+"live_tuning" = "Dostrajanie %1$@…";
+"live_badge" = "NA ŻYWO";
+"live_unavailable" = "Ten kanał nie nadaje albo jest nieosiągalny.";
+"live_capacity" = "Za dużo osób ogląda teraz telewizję na żywo. Spróbuj później.";
+"live_not_found" = "Ten kanał już nie istnieje.";
+"live_failed" = "Nie udało się odtworzyć kanału.";
+
+/* Live TV */
+"live_forbidden" = "Ten kanał jest niedostępny dla tego konta.";
+"live_prev" = "Poprzedni kanał";
+"live_next" = "Następny kanał";
+
+/* Settings */
+"games_open" = "Gry w przeglądarce";
+
+/* File status */
+"file_missing" = "Niedostępne";
+"file_reuploaded" = "Zreuploadowano";
+"file_play_unavailable" = "Plik niedostępny, nie można odtworzyć";
+"file_missing_note" = "Serwer nie znajduje pliku na dysku. Odtwarzanie wróci samo, gdy plik się pojawi.";
+"file_resolution" = "Rozdzielczość";
+"file_size" = "Rozmiar";
+"file_codec" = "Kodek";
+"file_length" = "Czas trwania";
+
+/* Watching together */
+"together_title" = "Wspólne oglądanie";
+"together_watch" = "Oglądaj z innymi";
+"together_menu" = "Dołącz do pokoju";
+"together_opening" = "Otwieranie pokoju…";
+"together_share" = "Wyślij ten link (albo kod) osobom, z którymi chcesz oglądać:";
+"together_send" = "Wyślij link";
+"together_how" = "Każdy, kto dołączy, widzi ten sam moment: odtwarzanie, pauza i przewijanie są wspólne. Każdy widz potrzebuje własnego konta.";
+"together_start" = "Zacznij oglądać";
+"together_ask_code" = "Wpisz kod pokoju albo wklej link, który ktoś Ci wysłał:";
+"together_code" = "Kod pokoju";
+"together_join" = "Dołącz";
+"together_room" = "Pokój %1$@";
+"together_connecting" = "Łączenie z pokojem…";
+"together_played" = "%1$@: odtwarzanie";
+"together_paused" = "%1$@: pauza";
+"together_moved" = "%1$@: przewinięcie";
+"together_not_found" = "Ten pokój już nie istnieje.";
+"together_full" = "Ten pokój jest pełny.";
+"together_sign_in" = "Zaloguj się ponownie, aby dołączyć.";
+"together_too_many" = "Na serwerze jest otwartych zbyt wiele pokoi. Spróbuj później.";
+"together_wrong_code" = "Kod pokoju ma sześć liter i cyfr.";

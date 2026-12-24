@@ -1,5 +1,6 @@
 import AVFoundation
 import AVKit
+import Combine
 import UIKit
 
 /// One playback (LisekMovie-Desktop docs/SERVER_API.md §6): start a server session,
@@ -7,56 +8,60 @@ import UIKit
 /// `play` / `pause` / `seek`, a heartbeat while playing, and `ended` / `stop`.
 /// At the end of an episode the next one starts by itself.
 @MainActor
-final class PlaybackController: NSObject {
-    let player = AVPlayer()
+final class PlaybackController: VideoPlayback {
     private let api: ApiClient
     private var session: StartResponse?
     private var heartbeatSeconds: UInt64 = 10
     private var heartbeat: Task<Void, Never>?
     private var observations: [NSKeyValueObservation] = []
     private var notes: [NSObjectProtocol] = []
-    private var started = false
-    private var closed = false
 
     /// The last session and where it was, to start again after the stream broke.
     private var lastSession: StartResponse?
     private var lastPosition: Double = 0
     private var reconnecting: Task<Void, Never>?
     /// Highest picture asked from the server; lowered after stalls.
-    private var maxHeight: Int?
+    var maxHeight: Int?
     private var lowered = false
+    /// The server gave no lower quality of this video: no more tries.
+    private(set) var originalOnly = false
     /// Stalls: when recent ones began, the one going on, and when buffering is expected.
     private var stalls: [Date] = []
     private var stallSince: Date?
-    private var settledFrom = Date()
+    private var settledFrom = Date() { didSet { settling = true } }
+    /// The picture is not back yet after a start or a seek: no reason to lower the quality.
+    private var settling = true
     private var monitor: Task<Void, Never>?
 
-    /// Called when playback cannot start or fails; the screen closes with this message.
-    var onFail: (@MainActor (String?) -> Void)?
-    /// Text over the picture: reconnecting, a notice, the statistics; nil hides it.
-    var onOverlay: (@MainActor (String?) -> Void)?
     private var notice: (text: String, until: Date)?
-    /// Called when the last item ended and there is nothing next.
-    var onFinish: (@MainActor () -> Void)?
+
+    private(set) lazy var subtitles = SubtitlePicker(api: api, player: player)
+    /// The sound tracks of the file, and the one that plays.
+    @Published private(set) var audioTracks: [AudioTrack] = []
+    @Published private(set) var audioIndex: Int?
+    /// The one the viewer picked for this video.
+    private var pickedAudio: Int?
 
     init(api: ApiClient) {
         self.api = api
         super.init()
-        player.allowsExternalPlayback = true
-        observations.append(player.observe(\.timeControlStatus, options: [.new]) { [weak self] p, _ in
-            let status = p.timeControlStatus
-            Task { @MainActor in
-                guard let self, self.player.timeControlStatus == status else { return }
-                self.statusChanged(status)
-            }
-        })
+        subtitles.restart = { [weak self] in self?.startAgain() }
     }
 
-    func start(itemId: String, startOver: Bool) {
+    /// Watching together; nil: alone, and nothing below acts differently.
+    private(set) var room: WatchTogether?
+
+    func join(_ code: String) { room = WatchTogether(code, api, self) }
+
+    /// `at`: from here instead of the saved place.
+    func start(itemId: String, startOver: Bool, at: Double? = nil) {
+        subtitles.forget()
+        pickedAudio = nil
+        originalOnly = false
         Task {
             let response: StartResponse
             do {
-                response = try await api.startPlayback(itemId, request(startAt: startOver ? 0 : nil))
+                response = try await open(itemId, at: at ?? (startOver ? 0 : nil))
             } catch {
                 onFail?((error as? ApiError)?.userMessage)
                 return
@@ -69,10 +74,30 @@ final class PlaybackController: NSObject {
         }
     }
 
+    /// Starts a server session. The original, when the server may not convert a file this large.
+    func open(_ itemId: String, at: Double?) async throws -> StartResponse {
+        do {
+            return try await api.startPlayback(itemId, request(startAt: at))
+        } catch let e as ApiError where e.code == "transcode_limit_exceeded" && maxHeight != nil {
+            playOriginal()
+            return try await api.startPlayback(itemId, request(startAt: at))
+        }
+    }
+
+    /// No lower quality of this video: the original from now on.
+    private func playOriginal() {
+        maxHeight = nil
+        lowered = false
+        originalOnly = true
+        showNotice(L.t("player_original_only"))
+    }
+
     private func request(startAt: Double?) -> StartRequest {
         StartRequest(
             client: Capabilities.detect(),
             startPositionSeconds: startAt,
+            audioStreamIndex: pickedAudio,
+            subtitle: subtitles.requested,
             maxHeight: maxHeight,
             maxBitrateKbps: maxHeight.map { Self.bitrate(forHeight: $0) }
         )
@@ -92,10 +117,17 @@ final class PlaybackController: NSObject {
         session = response
         started = false
         clearItemObservers()
+        subtitles.begin(response)
+        audioTracks = response.audioTracks ?? []
+        audioIndex = pickedAudio ?? response.selectedAudioStreamIndex ?? audioTracks.first { $0.isDefault == true }?.index
 
         let item = AVPlayerItem(url: url)
         item.externalMetadata = [Self.metadata(.commonIdentifierTitle, response.title ?? "")]
         let resumeAt = response.positionSeconds ?? 0
+        title = response.title ?? ""
+        seconds = resumeAt
+        onItem?(response.itemId)
+        NowPlaying.shared.describe(self, title: title)
 
         observations.append(item.observe(\.status, options: [.new]) { [weak self] item, _ in
             let status = item.status
@@ -118,6 +150,7 @@ final class PlaybackController: NSObject {
                 self.settledFrom = Date()
                 self.stallSince = nil
                 self.report("seek")
+                NowPlaying.shared.refresh(self)
             }
         })
         // A stream from the server that breaks is brought back, not given up.
@@ -141,6 +174,7 @@ final class PlaybackController: NSObject {
         switch status {
         case .readyToPlay:
             guard !started else { return }
+            if let item = player.currentItem { subtitles.ready(item) }
             if resumeAt > 1 {
                 let item = player.currentItem
                 // An interrupted seek (completed == false) still starts playback:
@@ -154,6 +188,10 @@ final class PlaybackController: NSObject {
             } else {
                 begin()
             }
+        case .failed where !started && lowered && session != nil:
+            // The lower quality does not play at all (seen with E-AC-3 sound).
+            playOriginal()
+            startAgain()
         case .failed:
             if started || lastSession != nil && reconnecting != nil { beginReconnect() } else { onFail?(nil) }
         default:
@@ -164,14 +202,36 @@ final class PlaybackController: NSObject {
     private func begin() {
         guard !closed, session != nil else { return }
         started = true
-        player.play()
+        if let follower = room?.follower {
+            // A room says whether the video plays, and from where.
+            if follower.opening() { player.play() }
+            follower.ready()
+        } else {
+            player.play()
+        }
+        NowPlaying.shared.refresh(self)
     }
 
-    private func statusChanged(_ status: AVPlayer.TimeControlStatus) {
+    override func seek(to seconds: Double) {
+        super.seek(to: seconds)
+        if canControl { room?.follower.moved(to: seconds) }
+    }
+
+    private func tellRoom(_ status: AVPlayer.TimeControlStatus) {
+        guard let follower = room?.follower else { return }
+        // The end of the film is nobody's pause.
+        if status == .paused, lengthSeconds > 0, position > lengthSeconds - 1 { return }
+        follower.playingChanged(status != .paused)
+        if status == .playing { follower.ready() }
+    }
+
+    override func statusChanged(_ status: AVPlayer.TimeControlStatus) {
         guard started, !closed, session != nil else { return }
+        tellRoom(status)
         switch status {
         case .playing:
             stallSince = nil
+            settling = false
             report("play")
             startHeartbeat()
             if monitor == nil { startMonitor() }
@@ -203,20 +263,20 @@ final class PlaybackController: NSObject {
         reconnecting = Task { [weak self] in
             guard let self else { return }
             for attempt in 1...Self.reconnectAttempts {
-                self.onOverlay?(L.t("player_reconnecting") + "\n" + L.f("player_reconnect_attempt", attempt, Self.reconnectAttempts))
+                self.showOverlay(L.t("player_reconnecting") + "\n" + L.f("player_reconnect_attempt", attempt, Self.reconnectAttempts))
                 let wait = Self.reconnectDelays[min(attempt - 1, Self.reconnectDelays.count - 1)]
                 try? await Task.sleep(nanoseconds: wait * 1_000_000_000)
                 if Task.isCancelled || self.closed { return }
                 do {
-                    let response = try await self.api.startPlayback(old.itemId, self.request(startAt: at))
+                    let response = try await self.open(old.itemId, at: at)
                     guard !Task.isCancelled, !self.closed else {
                         self.report("stop", for: response, position: response.positionSeconds ?? at)
                         return
                     }
                     self.reconnecting = nil
-                    self.onOverlay?(nil)
+                    self.showOverlay(nil)
                     self.play(response)
-                    self.showNotice(L.t("player_reconnected"))
+                    self.showNotice(L.t(self.originalOnly ? "player_original_only" : "player_reconnected"))
                     return
                 } catch let e as ApiError where e.isTemporary {
                     continue
@@ -235,7 +295,7 @@ final class PlaybackController: NSObject {
         guard started, stallSince == nil, Date().timeIntervalSince(settledFrom) >= 4 else { return }
         let now = Date()
         stallSince = now
-        stalls = stalls.filter { now.timeIntervalSince($0) < 120 } + [now]
+        stalls = stalls.filter { now.timeIntervalSince($0) < 120 } + (settling ? [] : [now])
     }
 
     /// Once a second: keeps the position, acts on stalls, shows the overlay.
@@ -259,7 +319,10 @@ final class PlaybackController: NSObject {
     }
 
     private func tick() {
-        if started, player.timeControlStatus == .playing { lastPosition = position }
+        if started, player.timeControlStatus == .playing {
+            lastPosition = position
+            if Date().timeIntervalSince(settledFrom) >= 4 { settling = false }
+        }
         if started, player.timeControlStatus == .waitingToPlayAtSpecifiedRate { stalled() }
         if !started, session != nil, reconnecting == nil, Date().timeIntervalSince(settledFrom) >= 30 {
             beginReconnect()
@@ -272,33 +335,47 @@ final class PlaybackController: NSObject {
                 beginReconnect()
                 return
             }
-            if stalls.count >= 3 || stalledFor >= 8 { lowerQuality() }
+            if stalls.count >= 3 || (stalledFor >= 8 && !settling) { lowerQuality() }
         }
         guard reconnecting == nil else { return }
         if let n = notice, n.until > Date() {
-            onOverlay?(n.text)
+            showOverlay(n.text)
         } else if UserDefaults.standard.bool(forKey: Self.statsKey) {
-            onOverlay?(statsText())
+            showOverlay(statsText())
         } else {
             notice = nil
-            onOverlay?(nil)
+            showOverlay(nil)
         }
     }
 
-    private func showNotice(_ text: String) {
+    func showNotice(_ text: String) {
         notice = (text, Date().addingTimeInterval(6))
-        onOverlay?(text)
+        showOverlay(text)
     }
 
     /// One step down (1080p, 720p, 480p) after stalls.
     private func lowerQuality() {
-        guard let s = session else { return }
+        guard let s = session, !originalOnly else { return }
         let current = maxHeight ?? s.sourceHeight ?? 2160
         guard let next = [1080, 720, 480].first(where: { $0 < current }) else { return }
         maxHeight = next
         lowered = true
         showNotice(L.f("player_quality_lowered", "\(next)p"))
-        let at = position
+        startAgain()
+    }
+
+    /// Another sound track: the server makes a stream with it.
+    func pickAudio(_ index: Int) {
+        guard index != audioIndex else { return }
+        pickedAudio = index
+        audioIndex = index
+        startAgain()
+    }
+
+    /// The same video from the same place, as `request` asks for it now.
+    private func startAgain() {
+        guard let s = session, !closed else { return }
+        let at = started ? position : max(lastPosition, position)
         heartbeat?.cancel()
         report("stop", for: s, position: at)
         session = nil
@@ -306,7 +383,7 @@ final class PlaybackController: NSObject {
         stallSince = nil
         stalls.removeAll()
         Task {
-            guard let response = try? await api.startPlayback(s.itemId, request(startAt: at)) else {
+            guard let response = try? await open(s.itemId, at: at) else {
                 if !closed { beginReconnectAfterFailedRestart(s, at) }
                 return
             }
@@ -369,27 +446,27 @@ final class PlaybackController: NSObject {
 
     // MARK: Reports
 
-    private var position: Double {
-        let s = player.currentTime().seconds
-        return s.isFinite ? max(s, 0) : 0
+    private var position: Double { currentSeconds }
+
+    override var lengthSeconds: Double {
+        let d = super.lengthSeconds
+        return d > 0 ? d : (session?.durationSeconds ?? 0)
     }
 
-    private var duration: Double {
-        let d = player.currentItem?.duration.seconds ?? .nan
-        return d.isFinite && d > 0 ? d : (session?.durationSeconds ?? 0)
-    }
+    override var canControl: Bool { started && session != nil }
 
     /// Sends one report; the answer sets the heartbeat interval.
     private func report(_ event: String) {
         guard let s = session else { return }
-        report(event, for: s, position: position)
+        // Before the first picture the player is at 0; reporting that would lose the saved place.
+        report(event, for: s, position: started ? position : lastPosition)
     }
 
     private func report(_ event: String, for s: StartResponse, position: Double) {
         let progress = PlaybackProgress(
             sessionId: s.sessionId,
             positionSeconds: position,
-            durationSeconds: duration > 0 ? duration : (s.durationSeconds ?? 0),
+            durationSeconds: lengthSeconds > 0 ? lengthSeconds : (s.durationSeconds ?? 0),
             paused: player.timeControlStatus != .playing,
             event: event
         )
@@ -419,7 +496,7 @@ final class PlaybackController: NSObject {
     private func ended() {
         guard let finished = session else { return }
         // Ended long before the end: the connection broke, the film did not end.
-        let expectedDuration = finished.durationSeconds.flatMap { $0 > 0 ? $0 : nil } ?? duration
+        let expectedDuration = finished.durationSeconds.flatMap { $0 > 0 ? $0 : nil } ?? lengthSeconds
         if expectedDuration > 0, max(lastPosition, position) + 30 < expectedDuration {
             beginReconnect()
             return
@@ -427,6 +504,11 @@ final class PlaybackController: NSObject {
         report("ended")
         session = nil
         heartbeat?.cancel()
+        // A room plays one film or episode.
+        if room != nil {
+            onFinish?()
+            return
+        }
         Task {
             let next = try? await api.nextEpisode(finished.itemId)
             guard !closed else { return }
@@ -439,26 +521,24 @@ final class PlaybackController: NSObject {
     }
 
     /// The screen closed: final `stop` ends the server session (and stops a transcode).
-    func close() {
+    override func close() {
         guard !closed else { return }
-        closed = true
         heartbeat?.cancel()
         monitor?.cancel()
         reconnecting?.cancel()
+        room?.leave()
         if session != nil { report("stop") }
-        session = nil
-        player.pause()
-        player.replaceCurrentItem(with: nil)
         clearItemObservers()
-        observations.removeAll()
+        subtitles.clear()
+        super.close()
+        session = nil
         NotificationCenter.default.post(name: .lisekPlaybackEnded, object: nil)
     }
 
     private func clearItemObservers() {
         for note in notes { NotificationCenter.default.removeObserver(note) }
         notes.removeAll()
-        // Keep the player's own observer (the first one).
-        if observations.count > 1 { observations.removeSubrange(1...) }
+        observations.removeAll()
     }
 
     private static func metadata(_ id: AVMetadataIdentifier, _ value: String) -> AVMetadataItem {
@@ -470,9 +550,21 @@ final class PlaybackController: NSObject {
     }
 }
 
+extension PlaybackController: FollowingPlayer {
+    var isOpen: Bool { canControl }
+    var isGoing: Bool { isPlaying }
+    var place: Double { currentSeconds }
+    var length: Double { lengthSeconds }
+
+    /// Moves the player without telling the room.
+    func follow(to seconds: Double) { move(to: seconds) }
+    func follow(playing: Bool) { playing ? player.play() : player.pause() }
+}
+
 /// The system player screen; closing it ends the playback.
 final class LisekPlayerViewController: AVPlayerViewController {
-    var controller: PlaybackController?
+    var controller: VideoPlayback?
+    var overlayText: AnyCancellable?
 
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
@@ -487,18 +579,48 @@ final class LisekPlayerViewController: AVPlayerViewController {
 @MainActor
 enum PlayerPresenter {
     static func play(_ app: AppModel, itemId: String, startOver: Bool = false) {
-        guard let top = topViewController() else { return }
-        let controller = PlaybackController(api: app.api)
-        let vc = LisekPlayerViewController()
-        vc.controller = controller
-        vc.player = controller.player
-        vc.modalPresentationStyle = .fullScreen
-        // Picture in Picture closes this screen, which ends the playback: off in v0.1.
-        vc.allowsPictureInPicturePlayback = false
-        controller.onFail = { [weak vc, weak app] message in
-            vc?.dismiss(animated: true)
+        let playback = PlaybackController(api: app.api)
+        guard present(app, playback) else { return }
+        playback.start(itemId: itemId, startOver: startOver)
+    }
+
+    /// Opens the player screen for `playback`.
+    /// `own`: in the app's own player also when the system's is chosen in the settings.
+    static func present(_ app: AppModel, _ playback: VideoPlayback, own: Bool = false) -> Bool {
+        // One video at a time: the one in the small window makes room.
+        VideoViewController.floating?.finish()
+        guard let top = topViewController() else { return false }
+        let vc: UIViewController
+        if !own, UserDefaults.standard.bool(forKey: systemPlayerKey) {
+            vc = systemPlayer(playback)
+        } else {
+            let previews = TrickplayImages(api: app.api)
+            playback.onItem = { [weak previews] in previews?.load($0) }
+            vc = VideoViewController(playback, previews: previews)
+        }
+        let close = { @MainActor [weak vc] () -> Void in
+            if let vc = vc as? VideoViewController { vc.finish() } else { vc?.dismiss(animated: true) }
+        }
+        playback.onFail = { [weak app] message in
+            close()
             app?.alert = message ?? L.t("player_failed")
         }
+        playback.onFinish = close
+        top.present(vc, animated: true)
+        return true
+    }
+
+    /// Setting: the system's player screen instead of the app's own (no seek previews).
+    static let systemPlayerKey = "system_player"
+
+    private static func systemPlayer(_ controller: VideoPlayback) -> UIViewController {
+        let vc = LisekPlayerViewController()
+        vc.controller = controller
+        vc.updatesNowPlayingInfoCenter = false
+        vc.player = controller.player
+        vc.modalPresentationStyle = .fullScreen
+        // Picture in picture closes this screen, which ends the playback: only the own player has it.
+        vc.allowsPictureInPicturePlayback = false
         // Reconnecting, notices and the statistics, over the picture.
         let label = UILabel()
         label.numberOfLines = 0
@@ -517,19 +639,16 @@ enum PlayerPresenter {
                 label.trailingAnchor.constraint(lessThanOrEqualTo: overlay.safeAreaLayoutGuide.trailingAnchor, constant: -16),
             ])
         }
-        controller.onOverlay = { [weak label] text in
+        vc.overlayText = controller.$overlay.sink { [weak label] text in
             guard let label else { return }
-            if text == nil && label.isHidden { return }
             label.isHidden = text == nil
             // Padding inside the box.
             label.text = text.map { "\n  " + $0.replacingOccurrences(of: "\n", with: "  \n  ") + "  \n" }
         }
-        controller.onFinish = { [weak vc] in vc?.dismiss(animated: true) }
-        top.present(vc, animated: true)
-        controller.start(itemId: itemId, startOver: startOver)
+        return vc
     }
 
-    private static func topViewController() -> UIViewController? {
+    static func topViewController() -> UIViewController? {
         let window = UIApplication.shared.connectedScenes
             .compactMap { $0 as? UIWindowScene }
             .flatMap(\.windows)
