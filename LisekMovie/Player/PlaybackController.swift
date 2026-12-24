@@ -28,7 +28,9 @@ final class PlaybackController: VideoPlayback {
     /// Stalls: when recent ones began, the one going on, and when buffering is expected.
     private var stalls: [Date] = []
     private var stallSince: Date?
-    private var settledFrom = Date()
+    private var settledFrom = Date() { didSet { settling = true } }
+    /// The picture is not back yet after a start or a seek: no reason to lower the quality.
+    private var settling = true
     private var monitor: Task<Void, Never>?
 
     private var notice: (text: String, until: Date)?
@@ -229,6 +231,7 @@ final class PlaybackController: VideoPlayback {
         switch status {
         case .playing:
             stallSince = nil
+            settling = false
             report("play")
             startHeartbeat()
             if monitor == nil { startMonitor() }
@@ -292,7 +295,7 @@ final class PlaybackController: VideoPlayback {
         guard started, stallSince == nil, Date().timeIntervalSince(settledFrom) >= 4 else { return }
         let now = Date()
         stallSince = now
-        stalls = stalls.filter { now.timeIntervalSince($0) < 120 } + [now]
+        stalls = stalls.filter { now.timeIntervalSince($0) < 120 } + (settling ? [] : [now])
     }
 
     /// Once a second: keeps the position, acts on stalls, shows the overlay.
@@ -316,7 +319,10 @@ final class PlaybackController: VideoPlayback {
     }
 
     private func tick() {
-        if started, player.timeControlStatus == .playing { lastPosition = position }
+        if started, player.timeControlStatus == .playing {
+            lastPosition = position
+            if Date().timeIntervalSince(settledFrom) >= 4 { settling = false }
+        }
         if started, player.timeControlStatus == .waitingToPlayAtSpecifiedRate { stalled() }
         if !started, session != nil, reconnecting == nil, Date().timeIntervalSince(settledFrom) >= 30 {
             beginReconnect()
@@ -329,7 +335,7 @@ final class PlaybackController: VideoPlayback {
                 beginReconnect()
                 return
             }
-            if stalls.count >= 3 || stalledFor >= 8 { lowerQuality() }
+            if stalls.count >= 3 || (stalledFor >= 8 && !settling) { lowerQuality() }
         }
         guard reconnecting == nil else { return }
         if let n = notice, n.until > Date() {
