@@ -130,6 +130,8 @@
 "player_reconnecting" = "Utracono połączenie z serwerem. Łączę ponownie…";
 "player_reconnect_attempt" = "Próba %ld z %ld";
 "player_reconnected" = "Połączenie wróciło, oglądasz dalej.";
+"error_transcode_limit" = "Ten film przekracza limity konwersji ustawione przez administratora serwera.";
+"player_original_only" = "Serwer nie potrafi obniżyć jakości tego filmu. Odtwarzam w oryginalnej.";
 "player_quality_lowered" = "Wolne połączenie: obniżono jakość do %@.";
 "quality_original" = "Oryginalna";
 "stats_title" = "Statystyki odtwarzania";

@@ -34,6 +34,7 @@ struct ApiError: Error {
             case nil: return L.t("error_connect")
             }
         case (_, "transcode_capacity_reached"?): return L.t("error_server_busy")
+        case (_, "transcode_limit_exceeded"?): return L.t("error_transcode_limit")
         case (_, "media_file_unavailable"?): return L.t("error_file_unavailable")
         case (_, "password_change_required"?): return L.t("password_change_required")
         case (429, _), (_, "account_locked"?): return limitMessage

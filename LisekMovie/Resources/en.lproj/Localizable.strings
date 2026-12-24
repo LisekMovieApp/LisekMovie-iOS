@@ -130,6 +130,8 @@
 "player_reconnecting" = "Lost the connection to the server. Reconnecting…";
 "player_reconnect_attempt" = "Attempt %ld of %ld";
 "player_reconnected" = "Connection is back, playback continues.";
+"error_transcode_limit" = "This video exceeds the conversion limits set by the server's administrator.";
+"player_original_only" = "The server cannot lower the quality of this video. Playing the original.";
 "player_quality_lowered" = "Slow connection: quality lowered to %@.";
 "quality_original" = "Original";
 "stats_title" = "Playback statistics";

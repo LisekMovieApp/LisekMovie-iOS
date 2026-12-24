@@ -21,8 +21,10 @@ final class PlaybackController: VideoPlayback {
     private var lastPosition: Double = 0
     private var reconnecting: Task<Void, Never>?
     /// Highest picture asked from the server; lowered after stalls.
-    private var maxHeight: Int?
+    var maxHeight: Int?
     private var lowered = false
+    /// The server gave no lower quality of this video: no more tries.
+    private(set) var originalOnly = false
     /// Stalls: when recent ones began, the one going on, and when buffering is expected.
     private var stalls: [Date] = []
     private var stallSince: Date?
@@ -53,10 +55,11 @@ final class PlaybackController: VideoPlayback {
     func start(itemId: String, startOver: Bool, at: Double? = nil) {
         subtitles.forget()
         pickedAudio = nil
+        originalOnly = false
         Task {
             let response: StartResponse
             do {
-                response = try await api.startPlayback(itemId, request(startAt: at ?? (startOver ? 0 : nil)))
+                response = try await open(itemId, at: at ?? (startOver ? 0 : nil))
             } catch {
                 onFail?((error as? ApiError)?.userMessage)
                 return
@@ -67,6 +70,24 @@ final class PlaybackController: VideoPlayback {
             }
             play(response)
         }
+    }
+
+    /// Starts a server session. The original, when the server may not convert a file this large.
+    func open(_ itemId: String, at: Double?) async throws -> StartResponse {
+        do {
+            return try await api.startPlayback(itemId, request(startAt: at))
+        } catch let e as ApiError where e.code == "transcode_limit_exceeded" && maxHeight != nil {
+            playOriginal()
+            return try await api.startPlayback(itemId, request(startAt: at))
+        }
+    }
+
+    /// No lower quality of this video: the original from now on.
+    private func playOriginal() {
+        maxHeight = nil
+        lowered = false
+        originalOnly = true
+        showNotice(L.t("player_original_only"))
     }
 
     private func request(startAt: Double?) -> StartRequest {
@@ -165,6 +186,10 @@ final class PlaybackController: VideoPlayback {
             } else {
                 begin()
             }
+        case .failed where !started && lowered && session != nil:
+            // The lower quality does not play at all (seen with E-AC-3 sound).
+            playOriginal()
+            startAgain()
         case .failed:
             if started || lastSession != nil && reconnecting != nil { beginReconnect() } else { onFail?(nil) }
         default:
@@ -240,7 +265,7 @@ final class PlaybackController: VideoPlayback {
                 try? await Task.sleep(nanoseconds: wait * 1_000_000_000)
                 if Task.isCancelled || self.closed { return }
                 do {
-                    let response = try await self.api.startPlayback(old.itemId, self.request(startAt: at))
+                    let response = try await self.open(old.itemId, at: at)
                     guard !Task.isCancelled, !self.closed else {
                         self.report("stop", for: response, position: response.positionSeconds ?? at)
                         return
@@ -248,7 +273,7 @@ final class PlaybackController: VideoPlayback {
                     self.reconnecting = nil
                     self.showOverlay(nil)
                     self.play(response)
-                    self.showNotice(L.t("player_reconnected"))
+                    self.showNotice(L.t(self.originalOnly ? "player_original_only" : "player_reconnected"))
                     return
                 } catch let e as ApiError where e.isTemporary {
                     continue
@@ -324,7 +349,7 @@ final class PlaybackController: VideoPlayback {
 
     /// One step down (1080p, 720p, 480p) after stalls.
     private func lowerQuality() {
-        guard let s = session else { return }
+        guard let s = session, !originalOnly else { return }
         let current = maxHeight ?? s.sourceHeight ?? 2160
         guard let next = [1080, 720, 480].first(where: { $0 < current }) else { return }
         maxHeight = next
@@ -352,7 +377,7 @@ final class PlaybackController: VideoPlayback {
         stallSince = nil
         stalls.removeAll()
         Task {
-            guard let response = try? await api.startPlayback(s.itemId, request(startAt: at)) else {
+            guard let response = try? await open(s.itemId, at: at) else {
                 if !closed { beginReconnectAfterFailedRestart(s, at) }
                 return
             }
