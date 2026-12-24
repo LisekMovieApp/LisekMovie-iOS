@@ -105,7 +105,9 @@ signing in CI will then use repository secrets (certificate and profile), never 
 
 Bump `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION` in `project.yml`, add
 `docs/releases/vX.Y.Z.md` (ending with the "still in active development" note, as in the earlier files), push, then push tag `vX.Y.Z`. The **Release** workflow attaches the
-unsigned `.ipa` and `SHA256SUMS` to a GitHub release.
+unsigned `.ipa` and `SHA256SUMS` to a GitHub release. When the run waits
+in vain for an ARM Mac, start **Release** by hand (Actions → Release → Run workflow) with the tag: it
+uses an Intel one.
 
 ## Layout
 
