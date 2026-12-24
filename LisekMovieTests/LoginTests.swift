@@ -16,6 +16,11 @@ final class LoginTests: XCTestCase {
         XCTAssertNotNil(unknown.text(at: now))
     }
 
+    func testATemporaryPasswordIsNamed() {
+        let refused = ApiError(status: 403, code: "password_change_required")
+        XCTAssertEqual(refused.userMessage, L.t("password_change_required"))
+    }
+
     func testDeviceCode() async throws {
         var answers = [
             (400, #"{"error_code":"authorization_pending"}"#),
