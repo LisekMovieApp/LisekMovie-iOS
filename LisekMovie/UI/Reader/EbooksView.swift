@@ -19,6 +19,7 @@ struct EbooksView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
+                LibrarySubtitle(library: library)
                 if !started.isEmpty, request == Request() {
                     MediaRow(title: L.t("ebooks_continue")) {
                         ForEach(started) { book in EbookCard(book: book).frame(width: 118) }

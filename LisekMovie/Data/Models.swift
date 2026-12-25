@@ -155,6 +155,17 @@ struct Library: Decodable, Identifiable, Hashable {
     var id: String
     var name: String?
     var libraryType: String?
+    var subtitle: String?
+    var subtitleInNav: Bool?
+
+    /// The administrator's subtitle ("Anime" of "Series"); nil when there is none.
+    var subtitleText: String? {
+        let text = (subtitle ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return text.isEmpty ? nil : text
+    }
+
+    /// The subtitle for the list of libraries, where the administrator can turn it off.
+    var navSubtitle: String? { subtitleInNav == false ? nil : subtitleText }
 
     enum Kind { case video, music, audiobooks, ebooks }
 

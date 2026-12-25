@@ -23,7 +23,7 @@ final class ScreenTests: XCTestCase {
         let albums = "[" + (1...5).map { #"{"id":"a\#($0)","title":"Leśne nuty \#($0)","artist":"Lisek i Przyjaciele","year":202\#($0)}"# }.joined(separator: ",") + "]"
         switch path.split(separator: "?").first.map(String.init) ?? path {
         case "/api/libraries":
-            return (200, #"[{"id":"f","name":"Filmy","library_type":"movies"},{"id":"m","name":"Muzyka","library_type":"music"},{"id":"b","name":"Audiobooki","library_type":"audiobooks"},{"id":"e","name":"Książki","library_type":"ebooks"}]"#)
+            return (200, #"[{"id":"f","name":"Filmy","library_type":"movies","subtitle":"TV","subtitle_in_nav":true},{"id":"m","name":"Muzyka","library_type":"music"},{"id":"b","name":"Audiobooki","library_type":"audiobooks"},{"id":"e","name":"Książki","library_type":"ebooks"}]"#)
         case "/api/tv/channels":
             return (200, #"[{"id":"1","name":"Lisek TV","number":"1","group_title":"Nasze","now":{"title":"Film na wieczór","starts_at":"2020-01-01T18:00:00Z","ends_at":"2040-01-01T20:00:00Z"},"next":{"title":"Dobranocka","starts_at":"2040-01-01T20:00:00Z","ends_at":"2040-01-01T21:00:00Z"}},{"id":"2","name":"Las 24","number":"2","group_title":"Natura"}]"#)
         case "/api/music/m/albums": return (200, albums)
@@ -109,6 +109,19 @@ final class ScreenTests: XCTestCase {
 
     private func library(_ id: String, _ name: String, _ type: String) throws -> Library {
         try ApiClient.decoder.decode(Library.self, from: Data(#"{"id":"\#(id)","name":"\#(name)","library_type":"\#(type)"}"#.utf8))
+    }
+
+    func testLibrarySubtitle() throws {
+        func library(_ fields: String) throws -> Library {
+            try ApiClient.decoder.decode(Library.self, from: Data(#"{"id":"a","name":"Seriale"\#(fields)}"#.utf8))
+        }
+        let shown = try library(#","subtitle":" TV ","subtitle_in_nav":true"#)
+        XCTAssertEqual(shown.subtitleText, "TV")
+        XCTAssertEqual(shown.navSubtitle, "TV")
+        let hidden = try library(#","subtitle":"TV","subtitle_in_nav":false"#)
+        XCTAssertEqual(hidden.subtitleText, "TV")
+        XCTAssertNil(hidden.navSubtitle)
+        for fields in ["", #","subtitle":null"#, #","subtitle":"  ""#] { XCTAssertNil(try library(fields).subtitleText) }
     }
 
     func testLibrariesAndTelevision() async throws {

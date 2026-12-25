@@ -14,7 +14,7 @@ struct LibrariesView: View {
                     StateView(kind: .empty)
                 } else {
                     List {
-                        ForEach(libraries) { row($0.name ?? "", icon($0), .library($0)) }
+                        ForEach(libraries) { row($0.name ?? "", icon($0), .library($0), subtitle: $0.navSubtitle) }
                         if liveTv { row(L.t("nav_live_tv"), "antenna.radiowaves.left.and.right", .liveTv) }
                     }
                     .scrollContentBackground(.hidden)
@@ -31,11 +31,14 @@ struct LibrariesView: View {
         .refreshable { await load() }
     }
 
-    private func row(_ name: String, _ icon: String, _ route: Route) -> some View {
+    private func row(_ name: String, _ icon: String, _ route: Route, subtitle: String? = nil) -> some View {
         NavigationLink(value: route) {
             HStack(spacing: 14) {
                 Image(systemName: icon).foregroundColor(Theme.gold).frame(width: 28)
                 Text(name).foregroundColor(Theme.textPrimary)
+                if let subtitle {
+                    Text(subtitle).font(.caption).foregroundColor(Theme.gold.opacity(0.7)).lineLimit(1)
+                }
             }
             .padding(.vertical, 6)
         }
@@ -118,6 +121,7 @@ struct LibraryView: View {
 
     private var grid: some View {
         ScrollView {
+            LibrarySubtitle(library: library).padding(.top, 8)
             LazyVGrid(columns: columns, spacing: 18) {
                 ForEach(items) { item in
                     NavigationLink(value: Route.details(item.id)) {
@@ -164,6 +168,22 @@ struct LibraryView: View {
             if Task.isCancelled { return }
             failed = true
             hasMore = false
+        }
+    }
+}
+
+/// The library's subtitle under its name, behind a gold line (web LibraryTitle).
+struct LibrarySubtitle: View {
+    let library: Library
+
+    var body: some View {
+        if let subtitle = library.subtitleText {
+            HStack(spacing: 8) {
+                Capsule().fill(Theme.gold.opacity(0.5)).frame(width: 2, height: 12)
+                Text(subtitle).font(.subheadline).foregroundColor(Theme.textMuted).lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 16)
         }
     }
 }

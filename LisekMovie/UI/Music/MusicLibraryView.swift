@@ -26,6 +26,7 @@ struct MusicLibraryView: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 14) {
+                LibrarySubtitle(library: library)
                 tabs
                 if let genre = request.genre, request.tab == .albums || request.tab == .tracks {
                     Button { request.genre = nil } label: { Label(L.f("music_genre_clear", genre), systemImage: "xmark") }
