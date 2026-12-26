@@ -19,6 +19,7 @@ struct AudiobooksView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
+                LibrarySubtitle(library: library)
                 if !started.isEmpty, request == Request() {
                     MediaRow(title: L.t("books_continue_listening")) {
                         ForEach(started) { book in AudiobookCard(book: book).frame(width: 140) }
