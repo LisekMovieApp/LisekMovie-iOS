@@ -55,6 +55,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "${TAG}" dist/*.ipa dist/SHA256SUMS --verify-tag \
-            --title "LisekMovie iOS ${TAG}" \
-            --notes-file "docs/releases/${TAG}.md"
+          NOTES="docs/releases/${TAG}.md"
+          # A release drafted on the GitHub page (a tag made from a phone) exists already.
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" dist/*.ipa dist/SHA256SUMS --clobber
+            gh release edit "${TAG}" --title "LisekMovie iOS ${TAG}" --notes-file "${NOTES}"
+          else
+            gh release create "${TAG}" dist/*.ipa dist/SHA256SUMS --verify-tag \
+              --title "LisekMovie iOS ${TAG}" \
+              --notes-file "${NOTES}"
+          fi
