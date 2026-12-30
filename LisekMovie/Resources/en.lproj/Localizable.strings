@@ -410,3 +410,11 @@
 "together_sign_in" = "Sign in again to join.";
 "together_too_many" = "Too many rooms are open on the server. Try again later.";
 "together_wrong_code" = "A room code has six letters and digits.";
+"panel_title" = "Administrator panel";
+"panel_footer" = "Users, libraries, statistics and settings of the server.";
+"panel_close" = "Close the panel";
+"panel_reload" = "Reload";
+"panel_in_browser" = "Open in the browser";
+"panel_not_admin" = "This account is not an administrator on the server.";
+"panel_missing" = "There is no web panel at this address. Add the server with the address you open in a browser.";
+"panel_download" = "To save a file, open the panel in the browser (compass icon).";

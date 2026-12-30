@@ -28,6 +28,10 @@
     "remote_commands": {
       "required": false,
       "what": "Commands from the administrator's panel."
+    },
+    "panel_ticket": {
+      "required": false,
+      "what": "The administrator's panel in the app, already signed in."
     }
   }
 }

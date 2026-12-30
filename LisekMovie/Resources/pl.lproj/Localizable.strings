@@ -410,3 +410,11 @@
 "together_sign_in" = "Zaloguj się ponownie, aby dołączyć.";
 "together_too_many" = "Na serwerze jest otwartych zbyt wiele pokoi. Spróbuj później.";
 "together_wrong_code" = "Kod pokoju ma sześć liter i cyfr.";
+"panel_title" = "Panel administratora";
+"panel_footer" = "Użytkownicy, biblioteki, statystyki i ustawienia serwera.";
+"panel_close" = "Zamknij panel";
+"panel_reload" = "Odśwież";
+"panel_in_browser" = "Otwórz w przeglądarce";
+"panel_not_admin" = "To konto nie jest administratorem na serwerze.";
+"panel_missing" = "Pod tym adresem nie ma panelu WWW. Dodaj serwer z adresem, który otwierasz w przeglądarce.";
+"panel_download" = "Aby zapisać plik, otwórz panel w przeglądarce (ikona kompasu).";

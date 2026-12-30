@@ -63,6 +63,9 @@ the session tokens of each server (in the Keychain).
 - Books: EPUB, PDF, comics, HTML and text, with bookmarks and the place kept on the server.
 - Live TV: the server's channels and IPTV with the guide.
 - The administrator's remote control, while the app is on the screen.
+- The administrator's panel for administrators, in Settings: the server's own panel opened
+  inside the app, already signed in (needs the server's `panel_ticket` feature; an older
+  server asks for the password). Closing it ends its session.
 - Polish and English interface (account language first, then the phone's, Polish by default).
 
 Not yet: downloads of MKV files (the phone cannot open them), self-signed HTTPS certificates.

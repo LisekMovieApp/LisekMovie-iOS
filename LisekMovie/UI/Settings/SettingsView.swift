@@ -11,6 +11,8 @@ struct SettingsView: View {
     /// The server has games on its web page (`/games`).
     @State private var games = false
     @State private var playing: WebPage?
+    /// The administrator's panel is open.
+    @State private var panel = false
     @AppStorage(PlaybackController.statsKey) private var playerStats = false
     @AppStorage(PlayerPresenter.systemPlayerKey) private var systemPlayer = false
 
@@ -32,6 +34,15 @@ struct SettingsView: View {
                 }
             }
             .listRowBackground(Theme.surface)
+
+            if app.user?.isAdmin == true {
+                Section {
+                    Button { panel = true } label: { Label(L.t("panel_title"), systemImage: "checkmark.shield") }
+                } footer: {
+                    Text(L.t("panel_footer"))
+                }
+                .listRowBackground(Theme.surface)
+            }
 
             Section(L.t("settings_language")) {
                 Picker(L.t("settings_language"), selection: Binding(get: { app.language }, set: { app.chooseLanguage($0) })) {
@@ -91,6 +102,9 @@ struct SettingsView: View {
             games = await app.api.has("image_variants")
         }
         .sheet(item: $playing) { SafariPage(url: $0.url).ignoresSafeArea() }
+        .fullScreenCover(isPresented: $panel) {
+            if let session = app.session { PanelView(api: app.api, session: session) }
+        }
         .scrollContentBackground(.hidden)
         .screen()
         .navigationTitle(L.t("nav_settings"))
